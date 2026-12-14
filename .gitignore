@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.keystore
+*.jks
+*.p12
+keystore*.txt
+.env
+.env.*
+android/app/release/
