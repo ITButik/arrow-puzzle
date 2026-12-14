@@ -33,4 +33,5 @@ unlock all levels, add coins, pretend a new day started, and reset all progress.
 - Every push to `main` (and to `claude/*` work branches) runs `.github/workflows/android-test-build.yml`,
   which builds the APK and replaces the **Latest test build** pre-release (tag `test-latest`).
 - Test APKs are signed with one fixed test key stored in GitHub Secrets
-  (`ANDROID_TEST_KEYSTORE_BASE64`, `ANDROID_TEST_KEYSTORE_PASSWORD`). Keystores are never committed.
+  (`ANDROID_TEST_KEYSTORE_BASE64`, `ANDROID_TEST_KEYSTORE_PASSWORD`, added once by the owner).
+  Keystores are never committed. The release notes of each test build say which key signed it.
