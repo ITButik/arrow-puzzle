@@ -1,5 +1,5 @@
 // Album, shop, profile, daily challenge and the 7-day reward calendar.
-import { cityForLevel } from '../cities';
+import { CITIES, cityForLevel, type City } from '../cities';
 import { drawKite, kiteThumbnail } from '../game/kiteArt';
 import { ACHIEVEMENTS, checkAchievements, type Achievement, type BadgeIcon } from '../meta/achievements';
 import { KITES, RARITY_INFO, SETS, SKIES, SKINS, trophyFor, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
@@ -82,6 +82,15 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
       </div>`;
   }
 
+  // City postcards: one for every finished city.
+  const cards = CITIES.map((c) => {
+    const got = save.cityChests.includes(c.id);
+    return `<div class="postcard ${got ? '' : 'missing'}" data-postcard="${c.id}"><canvas></canvas><div class="postcard-name">${got ? c.name : '???'}</div></div>`;
+  }).join('');
+  html += `<div class="panel"><div class="line"><h3>City postcards</h3><b>${CITIES.filter((c) => save.cityChests.includes(c.id)).length} / ${CITIES.length}</b></div>
+      <div class="postcard-grid">${cards}</div>
+      <div class="muted">Finish all 20 levels of a city to get its postcard and a big city chest.</div></div>`;
+
   if (save.trophies.length) {
     html += `<div class="panel"><h3>Monthly trophy kites</h3><div class="kite-grid">${save.trophies
       .map((m) => `<div class="kcard r-legendary" style="--rc:#f5a524" data-trophy="${m}"><div class="kcard-art"></div><div class="kcard-name">${trophyFor(m).name}</div></div>`)
@@ -96,6 +105,10 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
   });
   root.querySelectorAll<HTMLElement>('[data-trophy]').forEach((el) => {
     el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(trophyFor(el.dataset.trophy!).design, 50));
+  });
+  root.querySelectorAll<HTMLElement>('[data-postcard]').forEach((el) => {
+    const city = CITIES.find((c) => c.id === el.dataset.postcard)!;
+    drawPostcard(el.querySelector('canvas')!, city, save.cityChests.includes(city.id));
   });
   root.querySelector('#album-open')?.addEventListener('click', cb.openChests);
   root.querySelectorAll<HTMLElement>('[data-claim]').forEach((el) =>
@@ -362,4 +375,34 @@ export function renderProfile(root: HTMLElement): void {
           </div>`;
       }).join('')}</div>
     </div>`;
+}
+
+/** A small picture of a city: its sky and skyline (grey if not reached yet). */
+export function drawPostcard(canvas: HTMLCanvasElement, city: City, got: boolean): void {
+  const w = 150;
+  const h = 96;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = '100%';
+  canvas.style.aspectRatio = `${w} / ${h}`;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const t = city.theme;
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, t.skyTop);
+  g.addColorStop(0.6, t.skyMid);
+  g.addColorStop(1, t.skyBottom);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(0, h * 0.18);
+  city.drawSkyline(ctx, w, h * 0.82, t);
+  ctx.restore();
+  if (!got) {
+    // Not reached yet: show it faded, like a postcard still to collect.
+    ctx.fillStyle = 'rgba(70,60,90,0.72)';
+    ctx.fillRect(0, 0, w, h);
+  }
 }

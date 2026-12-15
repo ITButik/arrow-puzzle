@@ -1,5 +1,6 @@
 // The city journey: each city has 20 levels, its own colours, skyline and music.
 // Skylines are drawn with code (no image files, no text) to keep the app small.
+import { drawCairo, drawDelhi, drawKolkata, drawMumbai, drawNewYork, drawParis, drawRio, drawSydney, drawTokyo, drawVaranasi } from './skylines';
 
 export interface CityTheme {
   skyTop: string;
@@ -32,6 +33,27 @@ export interface City {
 }
 
 export const LEVELS_PER_CITY = 20;
+
+/** Quick way to describe a city: [skyTop, skyMid, skyBottom, skyline, skylineDark, roofSlab, roofA, roofB, accent]. */
+function makeCity(
+  index: number,
+  id: string,
+  name: string,
+  c: [string, string, string, string, string, string, string, string, string],
+  music: CityMusic,
+  drawSkyline: City['drawSkyline'],
+): City {
+  const first = index * LEVELS_PER_CITY + 1;
+  return {
+    id,
+    name,
+    first,
+    last: first + LEVELS_PER_CITY - 1,
+    theme: { skyTop: c[0], skyMid: c[1], skyBottom: c[2], skyline: c[3], skylineDark: c[4], roofSlab: c[5], roofA: c[6], roofB: c[7], accent: c[8] },
+    music,
+    drawSkyline,
+  };
+}
 
 const JAIPUR: City = {
   id: 'jaipur',
@@ -73,9 +95,44 @@ const AHMEDABAD: City = {
   drawSkyline: drawAhmedabad,
 };
 
-/** After the first two cities the journey continues under open skies (more cities come in later updates). */
+// Indian cities first, then the world. Each has its own colours, skyline and music.
+const VARANASI = makeCity(2, 'varanasi', 'Varanasi',
+  ['#5a5fb8', '#c39bd3', '#ffc48a', '#d9926a', '#a8614a', '#ecc9a8', '#fbe8d6', '#f4d8bf', '#e86a3a'],
+  { root: 146.83, scale: [0, 1, 4, 5, 7, 8, 11, 12], bpm: 78 }, drawVaranasi);
+const MUMBAI = makeCity(3, 'mumbai', 'Mumbai',
+  ['#2d7fa8', '#8ccfd8', '#ffe3b8', '#c8a07a', '#8e6a50', '#e5d3bc', '#f8efe2', '#efe2cf', '#1d9aa0'],
+  { root: 164.81, scale: [0, 2, 4, 7, 9, 12, 14, 16], bpm: 100 }, drawMumbai);
+const KOLKATA = makeCity(4, 'kolkata', 'Kolkata',
+  ['#3f8fd0', '#b5dcf0', '#fff0b3', '#d8c49a', '#8b7a5a', '#efe0b8', '#fdf6dc', '#f6eac4', '#f2b705'],
+  { root: 155.56, scale: [0, 2, 4, 5, 7, 9, 11, 12], bpm: 88 }, drawKolkata);
+const DELHI = makeCity(5, 'delhi', 'Delhi',
+  ['#3d6fc9', '#a9c8ef', '#ffd2b8', '#c97f63', '#984f3a', '#ebc8b6', '#fbe6dd', '#f4d6c8', '#c0392b'],
+  { root: 138.59, scale: [0, 2, 3, 7, 9, 12, 14, 15], bpm: 80 }, drawDelhi);
+const RIO = makeCity(6, 'rio', 'Rio de Janeiro',
+  ['#1f8fd6', '#7fd3ee', '#fff1b0', '#5f9e6e', '#3f7350', '#e3dcb8', '#f8f3dc', '#efe7c5', '#18a558'],
+  { root: 196.0, scale: [0, 2, 4, 7, 9, 11, 12, 14], bpm: 108 }, drawRio);
+const TOKYO = makeCity(7, 'tokyo', 'Tokyo',
+  ['#6a7fd8', '#d0c6f2', '#ffd6e0', '#a99bc4', '#6f6290', '#e2d8ea', '#f7f2fa', '#ece4f2', '#e0344a'],
+  { root: 146.83, scale: [0, 1, 5, 7, 8, 12, 13, 17], bpm: 76 }, drawTokyo);
+const PARIS = makeCity(8, 'paris', 'Paris',
+  ['#5b8fd6', '#b9d3f2', '#ffd9c7', '#b9a6a0', '#7a6870', '#e7dcd6', '#f9f3f0', '#efe6e2', '#4a63c9'],
+  { root: 174.61, scale: [0, 2, 4, 5, 7, 9, 11, 12], bpm: 92 }, drawParis);
+const NEW_YORK = makeCity(9, 'newyork', 'New York',
+  ['#28508f', '#7fa8d8', '#ffc98a', '#7f8aa3', '#4d5670', '#d9dbe3', '#f3f4f8', '#e7e9f0', '#f08c1e'],
+  { root: 130.81, scale: [0, 3, 5, 6, 7, 10, 12, 15], bpm: 98 }, drawNewYork);
+const CAIRO = makeCity(10, 'cairo', 'Cairo',
+  ['#3c8fd0', '#a6d4ee', '#ffe2a6', '#c9945c', '#93643a', '#efd6ae', '#fcf0d9', '#f5e3c2', '#d07a1e'],
+  { root: 146.83, scale: [0, 1, 4, 5, 7, 8, 10, 12], bpm: 86 }, drawCairo);
+const SYDNEY = makeCity(11, 'sydney', 'Sydney',
+  ['#1d84d6', '#86cdf2', '#ffe8c2', '#8aa0b5', '#566b80', '#dfe6ec', '#f6f9fb', '#e9eff4', '#0c9ad8'],
+  { root: 164.81, scale: [0, 2, 4, 7, 9, 12, 14, 16], bpm: 104 }, drawSydney);
+
+export const CITIES: City[] = [JAIPUR, AHMEDABAD, VARANASI, MUMBAI, KOLKATA, DELHI, RIO, TOKYO, PARIS, NEW_YORK, CAIRO, SYDNEY];
+const OPEN_SKIES_FROM = CITIES[CITIES.length - 1].last + 1;
+
+/** After the last city the journey continues under open skies (more cities come in later updates). */
 function openSkies(index: number): City {
-  const first = 41 + index * LEVELS_PER_CITY;
+  const first = OPEN_SKIES_FROM + index * LEVELS_PER_CITY;
   return {
     id: `open-${index}`,
     name: 'Open Skies',
@@ -97,11 +154,9 @@ function openSkies(index: number): City {
   };
 }
 
-export const CITIES: City[] = [JAIPUR, AHMEDABAD];
-
 export function cityForLevel(n: number): City {
   for (const c of CITIES) if (n >= c.first && n <= c.last) return c;
-  return openSkies(Math.floor((n - 41) / LEVELS_PER_CITY));
+  return openSkies(Math.floor((n - OPEN_SKIES_FROM) / LEVELS_PER_CITY));
 }
 
 export function cityByIndex(i: number): City {

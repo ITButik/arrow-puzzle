@@ -949,7 +949,12 @@ async function winLevel(): Promise<void> {
   if (play !== state) return;
 
   $('#complete-title').textContent = daily ? 'Challenge complete!' : stars === 3 ? 'Perfect!' : 'Level complete!';
-  $('#complete-text').textContent = trophyMonth ? `You won the ${trophyFor(trophyMonth).name}!` : '';
+  const cityDone = !daily && outcome.chestsEarned.includes('city') ? cityForLevel(state.level) : null;
+  $('#complete-text').textContent = trophyMonth
+    ? `You won the ${trophyFor(trophyMonth).name}!`
+    : cityDone
+      ? `${cityDone.name} complete! New postcard in your Album, and a big city chest.`
+      : '';
   $('#complete-total').style.display = daily ? 'none' : '';
   const totalEl = $('#complete-total span');
   totalEl.textContent = String(oldTotalStars);
