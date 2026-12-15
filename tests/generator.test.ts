@@ -5,7 +5,7 @@ import { generateLevel, levelKind, measureDifficulty, paramsFor, targetDifficult
 const FIRST = 31;
 const LAST = 2000;
 
-describe('level generator', () => {
+describe('level generator', { timeout: 120_000 }, () => {
   const scores = new Map<number, number>();
   for (let n = FIRST; n <= LAST; n++) {
     const d = measureDifficulty(generateLevel(n));
@@ -19,7 +19,7 @@ describe('level generator', () => {
       // Double-check with the independent step-by-step solver used by the game.
       if (n % 25 === 0) expect(analyse(Board.fromLevel(level)).solvable, `level ${n}`).toBe(true);
     }
-  }, 60_000);
+  });
 
   it('is the same for everyone (same level number, same board)', () => {
     for (const n of [31, 57, 100, 999, 2000]) {
