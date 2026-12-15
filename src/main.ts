@@ -5,7 +5,7 @@ import { ads } from './ads';
 import { audio } from './audio';
 import { IS_TEST_BUILD, PRIVACY_POLICY_URL, VERSION_LABEL } from './build-info';
 import { cityForLevel } from './cities';
-import { Board, type BlockInfo, type Kite, type LevelData } from './game/board';
+import { Board, playableKites, type BlockInfo, type Dir, type Kite, type LevelData } from './game/board';
 import { generateDailyChallenge, type Mechanic } from './game/generator';
 import { Renderer } from './game/render';
 import { COMBO_WINDOW_MS, EXTRA_HEART_COST, HINT_COST, UNDO_COST, coinsFor, comboCoin, starsFor } from './game/rewards';
@@ -538,6 +538,8 @@ const TIPS: Record<number, string> = {
   3: 'Tapping a blocked kite costs a heart. Plan your order!',
   4: 'Stuck? Tap Hint. Made a mistake? Undo takes it back.',
   5: 'Release kites quickly in a row for a combo and bonus coins!',
+  80: 'Tap a spinner to turn it. Double-tap to let it fly!',
+  100: 'Firecracker kites set off the kites next to them!',
 };
 
 type Action = { type: 'release'; kites: Kite[]; coin: number } | { type: 'mistake' };
@@ -565,6 +567,7 @@ let play: PlayState | null = null;
 
 function begin(data: LevelData, mode: 'level' | 'daily', level: number): void {
   const board = Board.fromLevel(data);
+  lastSpinTap = null;
   play = {
     mode,
     level,
@@ -671,12 +674,32 @@ function layoutBoard(): void {
   if (play) renderer.fitBoard(play.board);
 }
 
+/** Two taps on the same spinner within this time count as a double-tap. */
+const DOUBLE_TAP_MS = 320;
+let lastSpinTap: { id: number; time: number; before: Dir } | null = null;
+
 function onTap(x: number, y: number): void {
   if (!play || play.ended || overlay || screen !== 'game') return;
   const cell = renderer.cellAt(x, y, play.board);
   if (!cell) return;
   const kite = play.board.at(cell.r, cell.c);
   if (!kite) return;
+  if (kite.spin) {
+    const now = performance.now();
+    const last = lastSpinTap;
+    if (!last || last.id !== kite.id || now - last.time > DOUBLE_TAP_MS) {
+      // Single tap: turn a quarter turn clockwise (free).
+      lastSpinTap = { id: kite.id, time: now, before: kite.dir };
+      play.board.rotate(kite);
+      renderer.turn(kite);
+      audio.click();
+      haptics.tick();
+      return;
+    }
+    // Double-tap: undo the turn from the first tap and fly the way it was pointing.
+    lastSpinTap = null;
+    kite.dir = last.before;
+  }
   const block = play.board.blockerOf(kite);
   if (!block) releaseKite(kite);
   else mistake(kite, block);
@@ -694,6 +717,13 @@ function releaseKite(kite: Kite): void {
   play.history.push({ type: 'release', kites: group, coin });
   if (group.some((k) => k.id === renderer.hintId)) renderer.hintId = null;
   renderer.launch(group, board, play.combo);
+  const fireworks = group.filter((k) => k.fire);
+  for (const f of fireworks) renderer.boom(f);
+  if (fireworks.length) {
+    audio.firecracker();
+    const extra = group.length - (kite.tie !== null ? 2 : 1);
+    if (extra > 0) toast(`Boom! ${group.length} kites flew at once!`);
+  }
   // Padlocks whose key just flew away open with a little burst.
   const keys = new Set(group.map((k) => k.key).filter((k): k is number => k !== null));
   let unlocked = false;
@@ -705,7 +735,8 @@ function releaseKite(kite: Kite): void {
   }
   audio.whoosh(play.combo);
   if (unlocked) audio.star(2);
-  haptics.release();
+  if (fireworks.length) haptics.mistake();
+  else haptics.release();
   save.stats.kitesReleased += group.length;
   save.stats.bestCombo = Math.max(save.stats.bestCombo, play.combo);
   if (play.combo >= 3) showCombo(play.combo);
@@ -795,7 +826,8 @@ function giveHint(): void {
   save.stats.hintsUsed++;
   // Pick a kite that can fly now, preferring the one that frees the most others.
   const board = play.board;
-  const free = board.freeKites();
+  // Spinners count if turning them would let them fly.
+  const free = playableKites(board);
   let best = free[0];
   let bestScore = -1;
   for (const f of free) {
@@ -805,12 +837,18 @@ function giveHint(): void {
       const b = ids.has(k.id) ? null : board.blockerOf(k);
       if (b?.kite && ids.has(b.kite.id)) opens++;
     }
-    if (opens > bestScore) {
+    // A kite that can fly without turning is easier to understand.
+    const score = opens + (board.canFly(f) ? 0.5 : 0);
+    if (score > bestScore) {
       best = f;
-      bestScore = opens;
+      bestScore = score;
     }
   }
   renderer.hintId = best ? best.id : null;
+  if (best?.spin) {
+    const dir = board.canFly(best) ? best.dir : board.flyableDir(best);
+    toast(`Turn this spinner to point ${dir}, then double-tap it.`);
+  }
   audio.hint();
   haptics.tick();
   void persist();

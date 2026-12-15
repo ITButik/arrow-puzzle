@@ -17,7 +17,7 @@ describe('level generator', { timeout: 120_000 }, () => {
       const level = generateLevel(n);
       expect(measureDifficulty(level).solvable, `level ${n}`).toBe(true);
       // Double-check with the independent step-by-step solver used by the game.
-      if (n % 25 === 0) expect(analyse(Board.fromLevel(level)).solvable, `level ${n}`).toBe(true);
+      expect(analyse(Board.fromLevel(level)).solvable, `level ${n}`).toBe(true);
     }
   });
 

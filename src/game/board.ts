@@ -7,6 +7,10 @@
 // - Locked kite: has a padlock that opens only after the kite carrying the matching key has flown.
 // - Wind tile: an empty cell with wind. A kite flying over it turns to follow the wind
 //   (only when the wind blows across its path; wind along its path changes nothing).
+// - Spinner kite (1 cell): each tap turns it a quarter turn clockwise; a double-tap releases it.
+//   Turning is free, so for solving it counts as free if ANY of its 4 directions is clear.
+// - Firecracker kite (1 cell): when it flies, every kite next to it whose way is clear flies too
+//   (and a firecracker set off this way sets off its own neighbours). This only ever helps.
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -26,6 +30,10 @@ export interface Kite {
   lock: number | null;
   /** Key colour this kite carries, or null. */
   key: number | null;
+  /** Spinner kite: tap to turn, double-tap to fly. */
+  spin?: boolean;
+  /** Firecracker kite: sets off its neighbours when it flies. */
+  fire?: boolean;
 }
 
 /** A level as stored in JSON (handcrafted) or produced by the generator. Coordinates are [row, col]. */
@@ -42,6 +50,10 @@ export interface LevelData {
   keys?: [number, number, number][];
   /** Wind tiles: row, col, direction character. */
   wind?: [number, number, string][];
+  /** Spinner kites (1 cell): row, col. The grid shows the direction they start in. */
+  spin?: [number, number][];
+  /** Firecracker kites (1 cell): row, col. */
+  fire?: [number, number][];
 }
 
 export const DIR_STEP: Record<Dir, { dr: number; dc: number }> = {
@@ -53,6 +65,13 @@ export const DIR_STEP: Record<Dir, { dr: number; dc: number }> = {
 
 export const CHAR_DIR: Record<string, Dir> = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
 export const DIR_CHAR: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
+
+export const DIRS: Dir[] = ['up', 'right', 'down', 'left'];
+
+/** The direction a quarter turn clockwise from d. */
+export function turnRight(d: Dir): Dir {
+  return DIRS[(DIRS.indexOf(d) + 1) % 4];
+}
 
 export function isPerpendicular(a: Dir, b: Dir): boolean {
   return (a === 'up' || a === 'down') !== (b === 'up' || b === 'down');
@@ -140,6 +159,16 @@ export class Board {
     }
     for (const [r, c, colour] of level.locks ?? []) head(r, c).lock = colour;
     for (const [r, c, colour] of level.keys ?? []) head(r, c).key = colour;
+    for (const [r, c] of level.spin ?? []) {
+      const k = head(r, c);
+      if (k.len !== 1 || k.tie !== null) throw new Error(`Spinner at ${r},${c} must be a single, untied kite`);
+      k.spin = true;
+    }
+    for (const [r, c] of level.fire ?? []) {
+      const k = head(r, c);
+      if (k.len !== 1) throw new Error(`Firecracker at ${r},${c} must be a single-cell kite`);
+      k.fire = true;
+    }
     return board;
   }
 
@@ -250,11 +279,48 @@ export class Board {
     return [...this.kites.values()].filter((k) => this.canFly(k));
   }
 
-  /** Remove a kite and its tied partner. Returns the removed kites. */
+  /**
+   * For a spinner: a direction it could fly in right now (its current one first), or null.
+   * For other kites: its own direction if it can fly, or null.
+   */
+  flyableDir(kite: Kite): Dir | null {
+    if (this.canFly(kite)) return kite.dir;
+    if (!kite.spin) return null;
+    const start = kite.dir;
+    let found: Dir | null = null;
+    for (let i = 1; i < 4 && !found; i++) {
+      kite.dir = DIRS[(DIRS.indexOf(start) + i) % 4];
+      if (this.canFly(kite)) found = kite.dir;
+    }
+    kite.dir = start;
+    return found;
+  }
+
+  /** Turn a spinner a quarter turn clockwise. */
+  rotate(kite: Kite): void {
+    if (kite.spin) kite.dir = turnRight(kite.dir);
+  }
+
+  /**
+   * Remove a kite and its tied partner. If a firecracker flies, its neighbours that can
+   * fly (in the way they point now) go too. Returns every kite removed, in order.
+   */
   release(kite: Kite): Kite[] {
-    const group = this.group(kite);
-    for (const g of group) this.remove(g.id);
-    return group;
+    const out = [...this.group(kite)];
+    for (const g of out) this.remove(g.id);
+    const fuses = out.filter((k) => k.fire);
+    while (fuses.length > 0) {
+      const f = fuses.shift()!;
+      for (const [dr, dc] of [[-1, 0], [0, 1], [1, 0], [0, -1]]) {
+        const n = this.at(f.r + dr, f.c + dc);
+        if (!n || !this.canFly(n)) continue;
+        const group = this.group(n);
+        for (const g of group) this.remove(g.id);
+        out.push(...group);
+        fuses.push(...group.filter((g) => g.fire));
+      }
+    }
+    return out;
   }
 
   get isEmpty(): boolean {
@@ -271,18 +337,31 @@ export interface SolveReport {
   freeAtEachStep: number[];
 }
 
+/** Kites that can fly now, counting spinners that could fly after turning. */
+export function playableKites(board: Board): Kite[] {
+  return [...board.kites.values()].filter((k) => board.flyableDir(k) !== null);
+}
+
+/** Turn a kite (if it is a spinner) to a direction it can fly in, then release it. */
+function playOne(board: Board, k: Kite): void {
+  const dir = board.flyableDir(k);
+  if (dir) k.dir = dir;
+  board.release(k);
+}
+
 /**
  * Check a board can be fully cleared. Releasing kites only ever opens paths and
- * padlocks (never closes them), so greedily releasing any free kite is enough.
+ * padlocks (never closes them), and spinners can always be turned for free, so
+ * greedily releasing any playable kite is enough.
  */
 export function analyse(board: Board): SolveReport {
   const kites = board.kites.size;
   const wave = board.clone();
   let depth = 0;
   while (!wave.isEmpty) {
-    const free = wave.freeKites();
+    const free = playableKites(wave);
     if (free.length === 0) break;
-    free.forEach((k) => wave.kites.has(k.id) && wave.release(k));
+    free.forEach((k) => wave.kites.has(k.id) && wave.flyableDir(k) && playOne(wave, k));
     depth++;
   }
   const solvable = wave.isEmpty;
@@ -290,10 +369,10 @@ export function analyse(board: Board): SolveReport {
   const step = board.clone();
   const freeAtEachStep: number[] = [];
   while (!step.isEmpty) {
-    const free = step.freeKites();
+    const free = playableKites(step);
     if (free.length === 0) break;
     freeAtEachStep.push(free.length);
-    step.release(free[0]);
+    playOne(step, free[0]);
   }
   return { solvable, kites, depth, freeAtEachStep };
 }

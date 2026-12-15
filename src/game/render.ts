@@ -3,7 +3,7 @@ import type { Board, Dir, Kite } from './board';
 import { DIR_STEP } from './board';
 import type { City, CityTheme } from '../cities';
 import { KEY_COLORS, SKINS, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
-import { DIR_ANGLE, drawKite, drawWindTile, roundRect } from './kiteArt';
+import { DIR_ANGLE, drawFirecracker, drawKite, drawSpinRing, drawWindTile, roundRect } from './kiteArt';
 
 export interface Layout {
   cell: number;
@@ -80,6 +80,7 @@ export class Renderer {
   private shakes = new Map<number, number>(); // kite id -> time left
   private flashes = new Map<number, number>(); // kite id -> time left
   private pops = new Map<number, number>(); // kite id -> time since it came back (undo)
+  private spins = new Map<number, number>(); // spinner id -> time since it was turned
   /** Kite the hint is pointing at. */
   hintId: number | null = null;
   private city: City | null = null;
@@ -177,6 +178,7 @@ export class Renderer {
     this.shakes.clear();
     this.flashes.clear();
     this.pops.clear();
+    this.spins.clear();
     this.hintId = null;
   }
 
@@ -214,6 +216,18 @@ export class Renderer {
   bump(kites: Kite[], blocker: Kite | null): void {
     for (const k of kites) this.shakes.set(k.id, 0.45);
     if (blocker) this.flashes.set(blocker.id, 0.7);
+  }
+
+  /** A spinner was turned a quarter turn clockwise. */
+  turn(kite: Kite): void {
+    this.spins.set(kite.id, 0);
+  }
+
+  /** A firecracker went off. */
+  boom(kite: Kite): void {
+    const { x, y } = this.kiteCenter(kite);
+    const cell = this.layout.cell;
+    for (const col of ['#ffd23f', '#ff7a1a', '#e8303a', '#ffffff']) this.burst(x, y, col, 10, cell * 4);
   }
 
   /** A padlock opened. */
@@ -265,6 +279,7 @@ export class Renderer {
     tick(this.shakes, true);
     tick(this.flashes, true);
     tick(this.pops, false, 0.35);
+    tick(this.spins, false, 0.2);
 
     this.rockets = this.rockets.filter((r) => {
       r.y += r.vy * dt;
@@ -549,13 +564,23 @@ export class Renderer {
       roundRect(ctx, x - hw + 3, y - hh + 3, hw * 2 - 6, hh * 2 - 6, Math.min(10, cell * 0.16));
       ctx.fill();
     }
-    const w = cell * 0.92 * popScale;
-    const l = (cell * k.len - cell * 0.08) * popScale;
-    drawKite(this.ctx, x + ox, y + oy, w, l, DIR_ANGLE[k.dir], this.design(k), flutter, this.time + k.id, {
+    let w = cell * 0.92 * popScale;
+    let l = (cell * k.len - cell * 0.08) * popScale;
+    let angle = DIR_ANGLE[k.dir];
+    if (k.spin) {
+      drawSpinRing(this.ctx, x + ox, y + oy, cell * popScale, this.time);
+      // Smooth quarter turn after a tap.
+      const t = this.spins.get(k.id);
+      if (t !== undefined) angle -= (Math.PI / 2) * (1 - easeOutBack(Math.min(1, t / 0.2)));
+      w *= 0.84;
+      l *= 0.84;
+    }
+    drawKite(this.ctx, x + ox, y + oy, w, l, angle, this.design(k), flutter, this.time + k.id, {
       chevron: true,
       lock: locked ? KEY_COLORS[k.lock ?? 0] : null,
       key: k.key !== null ? KEY_COLORS[k.key] : null,
     });
+    if (k.fire) drawFirecracker(this.ctx, x + ox + cell * 0.22, y + oy + cell * 0.2, cell * 0.42, this.time + k.id);
   }
 
   private drawFlyer(f: Flyer): void {

@@ -8,14 +8,20 @@
 // - A key is always given to a kite placed AFTER the kite it unlocks, so the key
 //   flies first when releasing in reverse order.
 // - Wind tiles are placed first and never change.
-import { Board, DIR_CHAR, DIR_STEP, isPerpendicular, type Dir, type LevelData } from './board';
+// - A spinner is placed like any other kite (its way out is clear when it is added),
+//   then shown turned to a different starting direction. Turning is free for the player.
+// - Firecrackers only ever release extra kites, which never makes a level unsolvable.
+import { Board, DIRS as CLOCKWISE, DIR_CHAR, DIR_STEP, isPerpendicular, type Dir, type LevelData } from './board';
 import { hashSeed, makeRng, type Rng } from './rng';
 
 export const FIRST_GENERATED_LEVEL = 31;
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 
 /** Level where each mechanic first appears (a 1-screen tutorial is shown there). */
-export const MECHANIC_UNLOCK = { long: 12, tied: 25, locked: 40, wind: 60 } as const;
+export const MECHANIC_UNLOCK = { long: 12, tied: 25, locked: 40, wind: 60, spinner: 80, firecracker: 100 } as const;
+
+/** From this level on, levels mix all kite types, each level with its own favourite. */
+export const MIX_FROM = 120;
 export type Mechanic = keyof typeof MECHANIC_UNLOCK;
 
 export type LevelKind = 'normal' | 'spike' | 'breather';
@@ -54,48 +60,66 @@ export function measureDifficulty(level: LevelData): Difficulty {
     units.push(ids);
   }
   const n = units.length;
-  const blockers: Set<number>[] = units.map(() => new Set<number>());
-  let loop = false;
-  units.forEach((ids, u) => {
-    for (const id of ids) {
-      const k = board.kites.get(id)!;
-      const path = board.flightPath(k);
-      if (path.loop) loop = true;
-      for (const { r, c } of path.cells) {
-        const other = board.at(r, c);
-        if (other && unitOf.get(other.id) !== u) blockers[u].add(unitOf.get(other.id)!);
+  // Each unit has one or more "options": sets of units that must go first.
+  // A normal kite has one option; a spinner has one per direction it could face.
+  // (Firecrackers are ignored here: they only make a level easier.)
+  const options: Set<number>[][] = units.map((ids, u) => {
+    const first = board.kites.get(ids[0])!;
+    const dirs: Dir[] = first.spin ? CLOCKWISE : [first.dir];
+    const out: Set<number>[] = [];
+    for (const dir of dirs) {
+      const set = new Set<number>();
+      let loop = false;
+      for (const id of ids) {
+        const k = board.kites.get(id)!;
+        const path = board.flightPath(first.spin ? { r: k.r, c: k.c, dir } : k);
+        if (path.loop) loop = true;
+        for (const { r, c } of path.cells) {
+          const other = board.at(r, c);
+          if (other && unitOf.get(other.id) !== u) set.add(unitOf.get(other.id)!);
+        }
+        if (k.lock !== null)
+          for (const h of kites) if (h.key === k.lock && unitOf.get(h.id) !== u) set.add(unitOf.get(h.id)!);
       }
-      if (k.lock !== null) {
-        const holder = board.keyHolder(k.lock);
-        if (holder && unitOf.get(holder.id) !== u) blockers[u].add(unitOf.get(holder.id)!);
-      }
+      if (!loop) out.push(set);
     }
+    return out;
   });
-  const dependents: number[][] = units.map(() => []);
-  const left = blockers.map((b) => b.size);
-  blockers.forEach((set, u) => set.forEach((b) => dependents[b].push(u)));
 
-  // Release one unit at a time (lowest first) and count the choices at each step.
-  const free = new Set<number>();
-  for (let i = 0; i < n; i++) if (left[i] === 0) free.add(i);
-  const order: number[] = [];
+  // Counters: how many blockers are left for each option. A unit is free once any option reaches 0.
+  const simulate = (onStep: (free: Set<number>) => number[]): number[][] => {
+    const left = options.map((opts) => opts.map((o) => o.size));
+    const watchers: [number, number][][] = units.map(() => []);
+    options.forEach((opts, u) => opts.forEach((o, j) => o.forEach((b) => watchers[b].push([u, j]))));
+    const done = new Array<boolean>(n).fill(false);
+    const free = new Set<number>();
+    options.forEach((opts, u) => opts.some((o) => o.size === 0) && free.add(u));
+    const rounds: number[][] = [];
+    while (free.size > 0) {
+      const picked = onStep(free);
+      rounds.push(picked);
+      for (const p of picked) {
+        free.delete(p);
+        done[p] = true;
+      }
+      for (const p of picked)
+        for (const [u, j] of watchers[p]) if (--left[u][j] === 0 && !done[u]) free.add(u);
+    }
+    return rounds;
+  };
+  // One unit at a time (lowest first): count the choices at each step.
   let invSum = 0;
-  while (free.size > 0) {
+  const steps = simulate((free) => {
     invSum += 1 / free.size;
     let pick = Infinity;
     for (const f of free) if (f < pick) pick = f;
-    free.delete(pick);
-    order.push(pick);
-    for (const d of dependents[pick]) if (--left[d] === 0) free.add(d);
-  }
-  const solvable = !loop && order.length === n;
-  const wave = new Array<number>(n).fill(1);
-  let depth = n > 0 ? 1 : 0;
-  for (const u of order) {
-    for (const b of blockers[u]) wave[u] = Math.max(wave[u], wave[b] + 1);
-    depth = Math.max(depth, wave[u]);
-  }
-  const forced = order.length ? invSum / order.length : 0;
+    return [pick];
+  });
+  // Everything free at once: the number of rounds is the longest chain.
+  const waves = simulate((free) => [...free]);
+  const solvable = steps.length === n;
+  const depth = waves.length;
+  const forced = steps.length ? invSum / steps.length : 0;
   const score = 0.3 * kites.length + 1.0 * depth + 12 * forced;
   return { solvable, kites: kites.length, depth, forced, score };
 }
@@ -111,6 +135,8 @@ export interface GenParams {
   ties: number;
   locks: number;
   wind: number;
+  spinners: number;
+  firecrackers: number;
 }
 
 /** Board size, kite count and mechanics for a generated level number. */
@@ -138,8 +164,26 @@ export function paramsFor(n: number): GenParams {
   const longChance = n >= MECHANIC_UNLOCK.long ? Math.min(0.32, 0.18 + p / 1500) : 0;
   const ties = n >= MECHANIC_UNLOCK.tied ? (easy ? 1 : 1 + (n >= 50 ? 1 : 0) + (n >= 100 ? 1 : 0)) : 0;
   const locks = n >= MECHANIC_UNLOCK.locked ? (easy ? 1 : 1 + (n >= 70 ? 1 : 0) + (n >= 130 ? 1 : 0)) : 0;
-  const wind = n >= MECHANIC_UNLOCK.wind ? (easy ? 1 : Math.min(4, 1 + Math.floor((n - 60) / 40))) : 0;
-  return { cols, rows, kites, hardness, longChance, ties, locks, wind };
+  let wind = n >= MECHANIC_UNLOCK.wind ? (easy ? 1 : Math.min(4, 1 + Math.floor((n - 60) / 40))) : 0;
+  let spinners = n >= MECHANIC_UNLOCK.spinner ? (easy ? 1 : Math.min(3, 1 + Math.floor((n - 80) / 15))) : 0;
+  let firecrackers = n >= MECHANIC_UNLOCK.firecracker ? (easy ? 1 : Math.min(3, 1 + Math.floor((n - 100) / 15))) : 0;
+  let ties2 = ties;
+  let locks2 = locks;
+  let longChance2 = longChance;
+  if (n >= MIX_FROM) {
+    // Mix: each level gets a favourite kite type (more of it) and a quiet one (less of it).
+    const rng = makeRng(hashSeed(0x4d4958, n));
+    const favourite = Math.floor(rng() * 6);
+    const quiet = (favourite + 1 + Math.floor(rng() * 5)) % 6;
+    const adjust = (i: number, v: number, more: number) => (i === favourite ? v + more : i === quiet ? Math.max(0, v - 1) : v);
+    longChance2 = favourite === 0 ? Math.min(0.42, longChance + 0.1) : quiet === 0 ? longChance * 0.6 : longChance;
+    ties2 = adjust(1, ties, 2);
+    locks2 = Math.min(4, adjust(2, locks, 2)); // one key colour per padlock (4 colours)
+    wind = adjust(3, wind, 2);
+    spinners = adjust(4, spinners, 2);
+    firecrackers = adjust(5, firecrackers, 1);
+  }
+  return { cols, rows, kites, hardness, longChance: longChance2, ties: ties2, locks: locks2, wind, spinners, firecrackers };
 }
 
 interface Placed {
@@ -151,6 +195,8 @@ interface Placed {
   lock: number | null;
   key: number | null;
   chain: number;
+  spin: boolean;
+  fire: boolean;
 }
 
 /** Build one candidate board with the solvable-by-construction method. */
@@ -248,7 +294,7 @@ export function buildCandidate(params: GenParams, rng: Rng): LevelData {
   const commit = (i: number, dir: Dir, len: number, body: number[], path: number[]): number => {
     const chain = Math.max(...body.map((b) => pull[b])) + 1;
     const idx = placed.length;
-    placed.push({ r: Math.floor(i / cols), c: i % cols, dir, len, tie: null, lock: null, key: null, chain });
+    placed.push({ r: Math.floor(i / cols), c: i % cols, dir, len, tie: null, lock: null, key: null, chain, spin: false, fire: false });
     body.forEach((b) => (owner[b] = idx));
     for (const p of path) if (chain > pull[p]) pull[p] = chain;
     kiteCount++;
@@ -295,7 +341,7 @@ export function buildCandidate(params: GenParams, rng: Rng): LevelData {
     const idx = commit(i, choice.dir, choice.body.length, choice.body, choice.path);
 
     // Padlocks: this new kite carries a key that opens an EARLIER kite.
-    if (locksLeft > 0 && kiteCount > 4 && rng() < 0.2) {
+    if (locksLeft > 0 && keyColour < 4 && kiteCount > 4 && rng() < 0.2) {
       const candidates = placed
         .map((p, k) => ({ p, k }))
         .filter(({ p, k }) => k !== idx && p.tie === null && p.lock === null && p.key === null);
@@ -303,10 +349,28 @@ export function buildCandidate(params: GenParams, rng: Rng): LevelData {
         const target = candidates[Math.floor(rng() * candidates.length)];
         target.p.lock = keyColour;
         placed[idx].key = keyColour;
-        keyColour = (keyColour + 1) % 4;
+        keyColour++;
         locksLeft--;
       }
     }
+  }
+
+  // Spinners and firecrackers: picked from single, untied kites.
+  const singles = () => placed.filter((p) => p.len === 1 && p.tie === null && !p.spin && !p.fire);
+  for (let s = 0; s < params.spinners; s++) {
+    const list = singles();
+    if (list.length === 0) break;
+    list[Math.floor(rng() * list.length)].spin = true;
+  }
+  for (let f = 0; f < params.firecrackers; f++) {
+    // Firecrackers are most fun with kites around them.
+    const list = singles();
+    if (list.length === 0) break;
+    const crowd = (p: Placed) =>
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => inside(p.r + dr, p.c + dc) && owner[(p.r + dr) * cols + p.c + dc] >= 0).length;
+    const best = list.filter((p) => crowd(p) >= 3);
+    const pool = best.length ? best : list;
+    pool[Math.floor(rng() * pool.length)].fire = true;
   }
 
   // Write out the level.
@@ -316,9 +380,15 @@ export function buildCandidate(params: GenParams, rng: Rng): LevelData {
   const ties: [number, number, number, number][] = [];
   const locks: [number, number, number][] = [];
   const keys: [number, number, number][] = [];
+  const spin: [number, number][] = [];
+  const fire: [number, number][] = [];
   placed.forEach((p, k) => {
     const body = bodyOf(p.r, p.c, p.dir, p.len)!;
-    body.forEach((b, j) => (lines[Math.floor(b / cols)][b % cols] = j === 0 ? DIR_CHAR[p.dir] : '+'));
+    // A spinner starts turned away from its way out (1-3 quarter turns).
+    const shown = p.spin ? CLOCKWISE[(CLOCKWISE.indexOf(p.dir) + 1 + Math.floor(rng() * 3)) % 4] : p.dir;
+    body.forEach((b, j) => (lines[Math.floor(b / cols)][b % cols] = j === 0 ? DIR_CHAR[shown] : '+'));
+    if (p.spin) spin.push([p.r, p.c]);
+    if (p.fire) fire.push([p.r, p.c]);
     if (p.len > 1) long.push([p.r, p.c, p.len]);
     if (p.tie !== null && p.tie > k) ties.push([p.r, p.c, placed[p.tie].r, placed[p.tie].c]);
     if (p.lock !== null) locks.push([p.r, p.c, p.lock]);
@@ -329,6 +399,8 @@ export function buildCandidate(params: GenParams, rng: Rng): LevelData {
   if (ties.length) level.ties = ties;
   if (locks.length) level.locks = locks;
   if (keys.length) level.keys = keys;
+  if (spin.length) level.spin = spin;
+  if (fire.length) level.fire = fire;
   const windList: [number, number, string][] = [];
   wind.forEach((w, i) => w && windList.push([Math.floor(i / cols), i % cols, DIR_CHAR[w]]));
   if (windList.length) level.wind = windList;
@@ -380,6 +452,6 @@ export function generateLevel(n: number): LevelData {
  */
 export function generateDailyChallenge(dayNumber: number): LevelData {
   const base = paramsFor(45);
-  const params: GenParams = { ...base, cols: 8, rows: 9, kites: 36, hardness: 0.8, longChance: 0.25, ties: 0, locks: 0, wind: 0 };
+  const params: GenParams = { ...base, cols: 8, rows: 9, kites: 36, hardness: 0.8, longChance: 0.25, ties: 0, locks: 0, wind: 0, spinners: 0, firecrackers: 0 };
   return pickBest(params, 'spike', 0, (i) => hashSeed(0x44415931, dayNumber, i));
 }

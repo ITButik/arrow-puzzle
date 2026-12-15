@@ -1,7 +1,8 @@
 // One-screen tutorials for new kite types, with a small looping animation.
 import type { Dir, LevelData } from '../game/board';
 import { DIR_STEP } from '../game/board';
-import { drawKey, drawKite, drawPadlock, drawWindTile, roundRect } from '../game/kiteArt';
+import { turnRight } from '../game/board';
+import { DIR_ANGLE, drawFirecracker, drawKey, drawKite, drawPadlock, drawSpinRing, drawWindTile, roundRect } from '../game/kiteArt';
 import type { Mechanic } from '../game/generator';
 import { KEY_COLORS, SKIN_BY_ID, SKINS } from '../meta/catalog';
 import { save } from '../save';
@@ -21,6 +22,12 @@ interface SceneKite {
   path: [number, number][];
   /** Second (in the loop) at which the kite is released. */
   start: number;
+  /** Spinner: seconds at which it is tapped and turns a quarter turn. */
+  turns?: number[];
+  spin?: boolean;
+  fire?: boolean;
+  /** Set off by a firecracker (no tap marker). */
+  auto?: boolean;
 }
 
 interface Scene {
@@ -84,6 +91,34 @@ export const TUTORIALS: Record<Mechanic, TutorialInfo> = {
       kites: [{ r: 3, c: 1, dir: 'up', len: 1, color: 0, path: [[1, 1], [1, 9]], start: 0.8 }],
     },
   },
+  spinner: {
+    title: 'Spinner kites',
+    text: 'Tap a spinner to turn it. Double-tap to let it fly the way it points. Turning is free!',
+    scene: {
+      rows: 3,
+      cols: 4,
+      kites: [
+        { r: 1, c: 0, dir: 'down', len: 1, color: 3, path: [[9, 0]], start: 99 },
+        { r: 0, c: 1, dir: 'left', len: 1, color: 1, path: [[0, -9]], start: 99 },
+        { r: 1, c: 1, dir: 'left', len: 1, color: 0, spin: true, turns: [0.7, 1.5], path: [[1, 9]], start: 2.6 },
+      ],
+    },
+  },
+  firecracker: {
+    title: 'Firecracker kites',
+    text: 'When a firecracker kite flies, every kite next to it with a clear path flies too. Boom!',
+    scene: {
+      rows: 3,
+      cols: 4,
+      kites: [
+        { r: 1, c: 1, dir: 'up', len: 1, color: 5, fire: true, path: [[-4, 1]], start: 1.0 },
+        { r: 1, c: 2, dir: 'right', len: 1, color: 1, auto: true, path: [[1, 9]], start: 1.15 },
+        { r: 2, c: 1, dir: 'down', len: 1, color: 2, auto: true, path: [[7, 1]], start: 1.15 },
+        { r: 1, c: 0, dir: 'right', len: 1, color: 3, auto: true, path: [[1, 9]], start: 1.3 },
+        { r: 0, c: 3, dir: 'down', len: 1, color: 4, path: [[9, 3]], start: 99 },
+      ],
+    },
+  },
 };
 
 /** Mechanics a level uses, in unlock order. */
@@ -93,6 +128,8 @@ export function mechanicsIn(level: LevelData): Mechanic[] {
   if (level.ties?.length) out.push('tied');
   if (level.locks?.length) out.push('locked');
   if (level.wind?.length) out.push('wind');
+  if (level.spin?.length) out.push('spinner');
+  if (level.fire?.length) out.push('firecracker');
   return out;
 }
 
@@ -165,7 +202,13 @@ function drawScene(ctx: CanvasRenderingContext2D, w: number, h: number, scene: S
   }
 
   const palette = (SKIN_BY_ID.get(save.skin) ?? SKINS[0]).palette;
-  const positions = scene.kites.map((k) => kitePosition(k, t, center));
+  const turnsDone = (k: SceneKite) => (k.turns ?? []).filter((x) => x <= t).length;
+  const dirNow = (k: SceneKite) => {
+    let d = k.dir;
+    for (let i = 0; i < turnsDone(k); i++) d = turnRight(d);
+    return d;
+  };
+  const positions = scene.kites.map((k) => kitePosition({ ...k, dir: dirNow(k) }, t, center));
 
   // Tie strings
   ctx.strokeStyle = 'rgba(90,60,40,0.8)';
@@ -185,21 +228,53 @@ function drawScene(ctx: CanvasRenderingContext2D, w: number, h: number, scene: S
     const keyHolder = scene.kites.find((o) => o.key === k.lock);
     const locked = k.lock !== undefined && keyHolder !== undefined && t < keyHolder.start + 0.35;
     const flying = t >= k.start;
-    drawKite(ctx, p.x, p.y, cell * 0.92, cell * k.len - cell * 0.08, p.angle, palette[k.color % palette.length], flying ? 0 : Math.sin(clock * 2 + i) * 0.05, clock + i, {
+    let angle = p.angle;
+    let size = 1;
+    if (k.spin && !flying) {
+      drawSpinRing(ctx, p.x, p.y, cell, clock);
+      const last = (k.turns ?? []).filter((x) => x <= t).pop();
+      angle = DIR_ANGLE[dirNow(k)];
+      if (last !== undefined && t - last < 0.2) angle -= (Math.PI / 2) * (1 - (t - last) / 0.2);
+      size = 0.84;
+    }
+    if (k.fire && flying && t - k.start < 0.5) {
+      const f = (t - k.start) / 0.5;
+      const home = center(k.r, k.c);
+      ['#ffd23f', '#ff7a1a', '#e8303a'].forEach((col, j) => {
+        ctx.fillStyle = col;
+        for (let a = 0; a < 10; a++) {
+          const ang = (a / 10) * Math.PI * 2 + j * 0.3;
+          const d = cell * (0.3 + f * (1.1 + j * 0.25));
+          ctx.globalAlpha = 1 - f;
+          ctx.beginPath();
+          ctx.arc(home.x + Math.cos(ang) * d, home.y + Math.sin(ang) * d, cell * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.globalAlpha = 1;
+    }
+    drawKite(ctx, p.x, p.y, cell * 0.92 * size, (cell * k.len - cell * 0.08) * size, angle, palette[k.color % palette.length], flying ? 0 : Math.sin(clock * 2 + i) * 0.05, clock + i, {
       chevron: true,
       lock: null,
       key: null,
     });
     if (locked) drawPadlock(ctx, p.x, p.y + cell * 0.05, cell * 0.5, KEY_COLORS[k.lock ?? 0]);
     if (k.key !== undefined && !flying) drawKey(ctx, p.x, p.y + cell * 0.05, cell * 0.5, KEY_COLORS[k.key]);
+    if (k.fire && !flying) drawFirecracker(ctx, p.x + cell * 0.22, p.y + cell * 0.2, cell * 0.42, clock);
   });
 
   // Tap marker on the kite about to fly
-  const next = scene.kites.filter((k) => k.start > t - 0.3 && k.start - t < 0.6);
-  for (const k of next) {
-    if (k.tie !== undefined && k.tie < scene.kites.indexOf(k)) continue;
+  const taps: { k: SceneKite; at: number }[] = [];
+  for (const k of scene.kites) {
+    if (k.auto || (k.tie !== undefined && k.tie < scene.kites.indexOf(k))) continue;
+    taps.push({ k, at: k.start });
+    if (k.spin) taps.push({ k, at: k.start - 0.15 });
+    for (const x of k.turns ?? []) taps.push({ k, at: x });
+  }
+  for (const { k, at } of taps) {
+    if (!(at > t - 0.3 && at - t < 0.6)) continue;
     const p = center(k.r, k.c);
-    const pulse = 1 - Math.abs(k.start - t) / 0.6;
+    const pulse = 1 - Math.abs(at - t) / 0.6;
     ctx.fillStyle = `rgba(255,255,255,${0.55 * pulse})`;
     ctx.beginPath();
     ctx.arc(p.x + cell * 0.22, p.y + cell * 0.3, cell * 0.22 * (0.6 + pulse * 0.5), 0, Math.PI * 2);

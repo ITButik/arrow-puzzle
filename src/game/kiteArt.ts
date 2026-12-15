@@ -270,6 +270,76 @@ export function drawKey(ctx: CanvasRenderingContext2D, x: number, y: number, s: 
   ctx.restore();
 }
 
+/** Spinner ring: a circle of arrows around the kite showing it can be turned. */
+export function drawSpinRing(ctx: CanvasRenderingContext2D, x: number, y: number, cell: number, time: number): void {
+  const r = cell * 0.44;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  circle(ctx, 0, 0, r + cell * 0.03);
+  ctx.rotate(time * 0.8);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const a0 = (i * Math.PI * 2) / 3 + 0.25;
+    const a1 = a0 + 1.45;
+    for (const [col, lw] of [['#ffffff', cell * 0.1], ['#7c4dff', cell * 0.055]] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(1.5, lw);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a0, a1);
+      ctx.stroke();
+    }
+    // Arrow head at the end of each arc (clockwise)
+    const hx = Math.cos(a1) * r;
+    const hy = Math.sin(a1) * r;
+    const tx = -Math.sin(a1);
+    const ty = Math.cos(a1);
+    const s = cell * 0.11;
+    ctx.fillStyle = '#7c4dff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1, cell * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(hx + tx * s, hy + ty * s);
+    ctx.lineTo(hx - Math.cos(a1) * s * 0.8, hy - Math.sin(a1) * s * 0.8);
+    ctx.lineTo(hx + Math.cos(a1) * s * 0.8, hy + Math.sin(a1) * s * 0.8);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Firecracker badge: a little red cracker with a sparkling fuse. */
+export function drawFirecracker(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, time: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.35);
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, -s * 0.26, -s * 0.36, s * 0.52, s * 0.82, s * 0.14);
+  ctx.fill();
+  ctx.fillStyle = '#e8303a';
+  roundRect(ctx, -s * 0.19, -s * 0.29, s * 0.38, s * 0.68, s * 0.09);
+  ctx.fill();
+  ctx.fillStyle = '#ffd23f';
+  ctx.fillRect(-s * 0.19, -s * 0.06, s * 0.38, s * 0.1);
+  ctx.fillRect(-s * 0.19, s * 0.18, s * 0.38, s * 0.07);
+  // Fuse
+  ctx.strokeStyle = '#5b3a1e';
+  ctx.lineWidth = Math.max(1.2, s * 0.06);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 0.3);
+  ctx.quadraticCurveTo(s * 0.12, -s * 0.44, s * 0.04, -s * 0.54);
+  ctx.stroke();
+  // Spark
+  const flick = 0.75 + 0.25 * Math.sin(time * 23) * Math.sin(time * 7);
+  ctx.fillStyle = '#fff3a0';
+  star(ctx, s * 0.04, -s * 0.56, s * 0.17 * flick, s * 0.07 * flick);
+  ctx.fillStyle = '#ff9d00';
+  circle(ctx, s * 0.04, -s * 0.56, s * 0.05);
+  ctx.restore();
+}
+
 /** Wind tile: soft blue tile with arrows showing where the wind blows. */
 export function drawWindTile(ctx: CanvasRenderingContext2D, x: number, y: number, cell: number, dir: Dir): void {
   ctx.save();

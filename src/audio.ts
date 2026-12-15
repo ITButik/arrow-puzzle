@@ -273,6 +273,12 @@ class AudioEngine {
     this.sweep(2400, 500, 0.3, 0.35);
   }
 
+  /** Firecracker kite: a quick crackle of pops. */
+  firecracker(): void {
+    this.sweep(2200, 300, 0.25, 0.5);
+    for (let i = 0; i < 6; i++) this.tone(900 + Math.random() * 900, 200, 0.06, 0.16, 'square', 0.05 + i * 0.045 + Math.random() * 0.02);
+  }
+
   firework(): void {
     this.sweep(300, 120, 0.5, 0.25);
   }
