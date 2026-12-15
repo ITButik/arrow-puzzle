@@ -30,6 +30,30 @@ export function chestSvg(color: string): string {
 let onDone: (() => void) | null = null;
 let opening = false;
 let achievementsFound: Achievement[] = [];
+/** The chest on screen is a bonus from an ad (no second bonus for it). */
+let currentBonus = false;
+let nextIsBonus = false;
+/** The chest that was just opened (for "open a second chest of the same type"). */
+let revealed: { type: ChestType; bonus: boolean } | null = null;
+let onReveal: (() => void) | null = null;
+
+/** Called when a chest has finished its reveal, so ad buttons can update. */
+export function onChestRevealed(fn: () => void): void {
+  onReveal = fn;
+}
+
+/** The chest just opened, if the reveal is finished and showing. */
+export function revealedChest(): { type: ChestType; bonus: boolean } | null {
+  return revealed;
+}
+
+/** After a rewarded ad: put a second chest of the same type on screen, ready to open. */
+export function addBonusChest(type: ChestType): void {
+  save.chests.unshift(type);
+  void persist();
+  nextIsBonus = true;
+  showClosed(type);
+}
 
 /** Show the chest overlay for the first waiting chest. `done` runs when the player closes it. */
 export function startChests(done: (found: Achievement[]) => void): boolean {
@@ -43,7 +67,10 @@ export function startChests(done: (found: Achievement[]) => void): boolean {
 function showClosed(type: ChestType): void {
   const info = CHEST_INFO[type];
   opening = false;
-  $('#chest-title').textContent = info.name;
+  revealed = null;
+  currentBonus = nextIsBonus;
+  nextIsBonus = false;
+  $('#chest-title').textContent = currentBonus ? `Bonus ${info.name.toLowerCase()}` : info.name;
   const box = $('#chest-box');
   box.className = 'chest-box shake';
   box.innerHTML = chestSvg(info.color);
@@ -95,10 +122,13 @@ export async function tapChest(): Promise<void> {
   const next = $('#chest-next');
   next.textContent = save.chests.length > 0 ? `Open next chest (${save.chests.length})` : 'Great!';
   next.style.visibility = 'visible';
+  revealed = { type, bonus: currentBonus };
+  onReveal?.();
 }
 
 /** The button under the cards: open the next chest or close. */
 export function chestNext(): void {
+  revealed = null;
   if (save.chests.length > 0) {
     showClosed(save.chests[0]);
     return;

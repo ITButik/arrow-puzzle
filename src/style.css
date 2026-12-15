@@ -1496,3 +1496,54 @@ button {
   font-weight: 600;
   font-size: 12px;
 }
+
+/* ---------- Phase 4: ads ---------- */
+:root {
+  --banner-h: 0px;
+}
+/* The banner sits at the very bottom of the map and shop; keep a clear gap above it. */
+.map-bottom {
+  padding-bottom: calc(var(--safe-bottom) + 26px + var(--banner-h));
+}
+.map-scroll {
+  padding-bottom: calc(var(--safe-bottom) + 160px + var(--banner-h));
+}
+.version-corner {
+  bottom: calc(var(--safe-bottom) + 2px + var(--banner-h));
+}
+#shop .scroll-body {
+  padding-bottom: calc(var(--safe-bottom) + 24px + var(--banner-h));
+}
+.btn.ad-btn {
+  background: #3e63dd;
+  box-shadow: 0 5px 0 #2a44a8;
+  font-size: 17px;
+  line-height: 1.15;
+  text-align: left;
+}
+.btn.ad-btn:active {
+  box-shadow: 0 2px 0 #2a44a8;
+}
+.btn.big.ad-btn {
+  font-size: 19px;
+}
+.btn.ad-btn svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.chest-stage .btn {
+  width: 100%;
+}
+.fake-ad {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #111;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+}

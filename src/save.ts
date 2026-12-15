@@ -3,7 +3,7 @@
 import { Preferences } from '@capacitor/preferences';
 
 const SAVE_KEY = 'kiterush.save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Start-of-game gift so new players can try the tools. */
 export const START_GIFT = { coins: 200, hints: 3, undos: 3 };
@@ -79,6 +79,19 @@ export interface SaveData {
   /** Tutorials already shown. */
   tutorials: string[];
   notify: { asked: boolean; enabled: boolean };
+  // ----- Version 4: ads -----
+  ads: {
+    /** Day number the counter below belongs to. */
+    day: number;
+    rewardedToday: number;
+    /** Time (ms) of the last interstitial. */
+    lastInterstitial: number;
+    levelsSinceInterstitial: number;
+    /** Time (ms) the game was first opened (0 = not yet). */
+    firstOpen: number;
+    /** How many times the app was started. */
+    sessions: number;
+  };
 }
 
 export function defaultSave(): SaveData {
@@ -126,6 +139,7 @@ export function defaultSave(): SaveData {
     achievements: [],
     tutorials: [],
     notify: { asked: false, enabled: false },
+    ads: { day: -1, rewardedToday: 0, lastInterstitial: 0, levelsSinceInterstitial: 0, firstOpen: 0, sessions: 0 },
   };
 }
 
@@ -151,6 +165,7 @@ export function migrate(raw: unknown): SaveData {
     calendar: { ...base.calendar, ...(old.calendar ?? {}) },
     streak: { ...base.streak, ...(old.streak ?? {}) },
     notify: { ...base.notify, ...(old.notify ?? {}) },
+    ads: { ...base.ads, ...(old.ads ?? {}) },
     version: SAVE_VERSION,
   };
   for (const key of ['chests', 'cityChests', 'setsClaimed', 'skins', 'skies', 'challengeDays', 'trophies', 'achievements', 'tutorials'] as const) {

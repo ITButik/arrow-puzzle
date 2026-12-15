@@ -15,8 +15,25 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
-### What to try in the current build (Phase 3)
-Everything from Phase 2 (stars, combos, coins, hint, undo, sounds, city map) is still there. New:
+### What to try in the current build (Phase 4: ads)
+Test builds show only **Google's official test ads** (they say "Test Ad"). Tapping them is safe and earns no money.
+Ads need an internet connection; without one the ad buttons simply don't appear and the game works as normal.
+- **Privacy / consent**: in regions where the law requires it (for example the EU/UK), Google's consent form
+  appears on first start. Settings → **Privacy options** lets you change your choice.
+- **Rewarded ads** (always your choice, the button says exactly what you get):
+  - **Hint** button when you have no free hints left → "Watch an ad: get 1 free hint" (or pay 60 coins)
+  - "Out of hearts" screen → "Watch an ad: +1 heart" (once per attempt)
+  - Level complete → "Watch an ad: double your coins"
+  - After opening a chest → "Watch an ad to open a second chest of the same type"
+  - Streak saver popup → "Watch an ad to keep my streak" (once a week)
+  - At most 12 rewarded ads a day; the developer menu shows today's count.
+- **Full-screen ad (interstitial)**: only when leaving the level-complete screen, from level 10, at most once every
+  3 levels and 90 seconds apart. Never in the first 5 minutes of your very first session, never after a failed level,
+  never after a level with a tutorial, never on the daily challenge.
+- **Banner**: only at the bottom of the map and the shop, with a gap above it. Never during play or in popups.
+
+### Earlier phases (still in the game)
+Phase 2: stars, combos, coins, hint, undo, sounds, city map. Phase 3:
 - **Daily rewards** (calendar button on the map): a reward every day for 7 days; day 7 is an Epic kite chest.
   Missing a day never resets it.
 - **Streak flame** (top left of the map): finish at least 1 level a day to grow it. Milestones at 3, 7, 14, 30,
@@ -49,6 +66,9 @@ streak and the daily challenge), show the kite tutorials again, and reset all pr
   they are all solvable and follow the difficulty curve.
 - Every push to `main` (and to `claude/*` work branches) runs `.github/workflows/android-test-build.yml`,
   which builds the APK and replaces the **Latest test build** pre-release (tag `test-latest`).
+- Ads: `src/ads.ts` (AdMob plugin, consent) and `src/meta/adRules.ts` (when ads may appear, unit-tested).
+  Test builds always use Google's demo ad units and the sample AdMob app ID. Real IDs will only be passed to the
+  release build (phase 5) from GitHub Secrets (`ADMOB_APP_ID`, `VITE_ADMOB_*`).
 - Test APKs are signed with one fixed test key stored in GitHub Secrets
   (`ANDROID_TEST_KEYSTORE_BASE64`, `ANDROID_TEST_KEYSTORE_PASSWORD`, added once by the owner).
   Keystores are never committed. The release notes of each test build say which key signed it.

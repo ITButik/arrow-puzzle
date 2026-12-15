@@ -1,6 +1,7 @@
 import './style.css';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { ads } from './ads';
 import { audio } from './audio';
 import { IS_TEST_BUILD, VERSION_LABEL } from './build-info';
 import { cityForLevel } from './cities';
@@ -27,11 +28,12 @@ import {
   useStreakSaver,
   visibleStreak,
 } from './meta/daily';
+import { interstitialAllowed, noteLevelCompleted, recordInterstitial, recordRewarded, rewardedLeftToday, REWARDED_DAILY_CAP } from './meta/adRules';
 import { LEVELS_PER_LEVEL_CHEST, afterWin, grantCityChests, type WinOutcome } from './meta/progress';
 import { cancelReminders, requestNotificationPermission, scheduleReminders } from './notifications';
 import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './save';
 import { today } from './today';
-import { chestNext, startChests, tapChest } from './ui/chest';
+import { addBonusChest, chestNext, onChestRevealed, revealedChest, startChests, tapChest } from './ui/chest';
 import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
 import { renderMap } from './ui/map';
 import { renderAlbum, renderCalendar, renderDaily, renderProfile, renderShop } from './ui/meta';
@@ -120,6 +122,10 @@ function buildDom(): void {
           <div class="line"><span>Daily reminder<br><small class="muted">At most 1 a day, never at night</small></span><button class="switch" id="set-notify"></button></div>
         </div>
         <div class="panel">
+          <h3>Privacy</h3>
+          <div class="line"><span>Privacy options<br><small class="muted">Change your ad choices</small></span><button class="btn small secondary" id="set-privacy">Open</button></div>
+        </div>
+        <div class="panel">
           <h3>About</h3>
           <div class="line version-tap" id="settings-version"><span>Version</span><span class="muted">${VERSION_LABEL}</span></div>
         </div>
@@ -149,6 +155,7 @@ function buildDom(): void {
           <div class="line"><span>Coins: <b id="dev-coins">0</b></span><button class="btn secondary" id="dev-add-coins">+500</button></div>
           <div class="line"><span>Hints <b id="dev-hints">0</b> · Undos <b id="dev-undos">0</b></span><button class="btn secondary" id="dev-add-tools">+5 each</button></div>
           <div class="line"><span>Chests waiting: <b id="dev-chests">0</b></span><button class="btn secondary" id="dev-add-chests">+3</button></div>
+          <div class="line"><span>Rewarded ads today: <b id="dev-ads">0</b></span></div>
           <div class="line"><span>Day offset: <b id="dev-day">0</b></span><button class="btn secondary" id="dev-new-day">New day</button></div>
           <button class="btn secondary" id="dev-tutorials">Show tutorials again</button>
           <button class="btn danger" id="dev-reset">Reset all progress</button>
@@ -176,6 +183,7 @@ function buildDom(): void {
         <div class="chest-bar in-card" id="complete-chestbar">${ICONS.chest}<div class="segments"></div><span></span></div>
         <p id="complete-text"></p>
         <button class="btn green" id="complete-chest">${ICONS.chest}<span>Open chest</span></button>
+        <button class="btn ad-btn" id="complete-ad">${ICONS.play}<span>Watch an ad to double your coins</span></button>
         <button class="btn big green" id="complete-next">Next level</button>
         <button class="btn secondary" id="complete-map">Map</button>
       </div>
@@ -185,6 +193,7 @@ function buildDom(): void {
       <div class="card">
         <h2>Out of hearts</h2>
         <p>The kites got tangled. Retrying is always free!</p>
+        <button class="btn big ad-btn" id="failed-ad">${ICONS.play}<span>Watch an ad: +1 heart</span></button>
         <button class="btn big green" id="failed-heart">${ICONS.heart}<span>Extra heart</span><span class="price">${EXTRA_HEART_COST}${ICONS.coin}</span></button>
         <button class="btn big" id="failed-retry">Retry</button>
         <button class="btn secondary" id="failed-map">Map</button>
@@ -223,6 +232,7 @@ function buildDom(): void {
         <div class="chest-cards" id="chest-cards"></div>
         <div class="chest-coins" id="chest-coins"></div>
         <div class="chest-pity" id="chest-pity"></div>
+        <button class="btn ad-btn" id="chest-ad">${ICONS.play}<span>Watch an ad to open a second chest of the same type</span></button>
         <button class="btn big green" id="chest-next">Great!</button>
       </div>
     </div>
@@ -243,7 +253,19 @@ function buildDom(): void {
         <h2>Your flame flickered</h2>
         <p id="streak-text"></p>
         <button class="btn big green" id="streak-save">${ICONS.flame}<span>Keep my streak</span><span class="price">${STREAK_SAVER_COST}${ICONS.coin}</span></button>
+        <button class="btn ad-btn" id="streak-ad">${ICONS.play}<span>Watch an ad to keep my streak</span></button>
         <button class="btn secondary" id="streak-fresh">Start a new streak</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-hint">
+      <div class="card">
+        <div class="gift-icon">${ICONS.bulb}</div>
+        <h2>Out of hints</h2>
+        <p>A hint makes a kite glow that can safely fly right now.</p>
+        <button class="btn big ad-btn" id="hint-ad">${ICONS.play}<span>Watch an ad: get 1 free hint</span></button>
+        <button class="btn big green" id="hint-coins"><span>Use a hint</span><span class="price">${HINT_COST}${ICONS.coin}</span></button>
+        <button class="btn secondary" id="hint-cancel">Not now</button>
       </div>
     </div>
 
@@ -275,25 +297,73 @@ function showScreen(name: ScreenName): void {
   if (name === 'daily') renderDaily($('#daily-body'), startDaily);
   if (name !== 'game' && name !== 'map') $(`#${name} .scroll-body`).scrollTop = 0;
   setLoop(name === 'game');
+  updateBanner();
 }
 
 function refreshCoins(): void {
   document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
 }
 
-type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify';
+type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify' | 'hint';
 let overlay: OverlayName | null = null;
 
 function showOverlay(name: OverlayName): void {
   closeOverlays();
   overlay = name;
   $(`#ov-${name}`).classList.add('active');
+  updateBanner();
+  renderAdButtons();
 }
 
 function closeOverlays(): void {
   if (overlay === 'tutorial') stopTutorial();
   overlay = null;
   document.querySelectorAll('.overlay').forEach((el) => el.classList.remove('active'));
+  updateBanner();
+}
+
+// ---------- Ads ----------
+
+/** Banner only on the map and shop screens, and never under a popup. */
+function updateBanner(): void {
+  ads.setBanner((screen === 'map' || screen === 'shop') && !overlay);
+}
+
+function canOfferAd(): boolean {
+  return ads.rewardedAvailable && rewardedLeftToday(save, today()) > 0;
+}
+
+/** Show a rewarded ad. True only when the reward was earned. */
+async function watchAd(): Promise<boolean> {
+  if (!canOfferAd()) {
+    toast('No ad available right now. Please try again later.');
+    renderAdButtons();
+    return false;
+  }
+  recordRewarded(save, today());
+  void persist();
+  audio.suspend();
+  const ok = await ads.showRewarded();
+  audio.resume();
+  if (!ok) toast('The ad did not finish, so there is no reward this time.');
+  renderAdButtons();
+  return ok;
+}
+
+let doubleAmount = 0;
+let watchedRewardedHere = false;
+
+/** Show or hide each "watch an ad" button depending on where the player is. */
+function renderAdButtons(): void {
+  const can = canOfferAd();
+  const show = (id: string, on: boolean) => ($(id).style.display = on ? '' : 'none');
+  show('#hint-ad', can);
+  show('#failed-ad', can && !!play && !play.adHeartUsed);
+  show('#complete-ad', can && doubleAmount > 0);
+  const chest = revealedChest();
+  show('#chest-ad', can && !!chest && !chest.bonus);
+  show('#streak-ad', can);
+  if (doubleAmount > 0) $('#complete-ad span').textContent = `Watch an ad: double your coins (+${doubleAmount})`;
 }
 
 // Messages shown one after another (achievements, milestones).
@@ -484,6 +554,10 @@ interface PlayState {
   lastRelease: number;
   comboBonus: number;
   history: Action[];
+  /** The free ad heart was already used in this attempt. */
+  adHeartUsed: boolean;
+  /** A tutorial was shown during this level (no interstitial after it). */
+  hadTutorial: boolean;
 }
 
 let play: PlayState | null = null;
@@ -503,6 +577,8 @@ function begin(data: LevelData, mode: 'level' | 'daily', level: number): void {
     lastRelease: 0,
     comboBonus: 0,
     history: [],
+    adHeartUsed: false,
+    hadTutorial: false,
   };
   const city = cityForLevel(mode === 'daily' ? playableLevel() : level);
   renderer.setCity(city);
@@ -540,6 +616,7 @@ let tutorialShown: Mechanic | null = null;
 
 function openTutorial(m: Mechanic): void {
   tutorialShown = m;
+  if (play) play.hadTutorial = true;
   showOverlay('tutorial');
   showTutorial(m);
 }
@@ -689,8 +766,31 @@ function useHint(): void {
     return;
   }
   if (save.hints > 0) save.hints--;
-  else if (save.coins >= HINT_COST) save.coins -= HINT_COST;
-  else return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+  else {
+    // Out of free hints: let the player choose coins or a rewarded ad.
+    if (!canOfferAd() && save.coins < HINT_COST) return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+    $('#hint-coins').classList.toggle('disabled', save.coins < HINT_COST);
+    showOverlay('hint');
+    return;
+  }
+  giveHint();
+}
+
+function buyHintWithCoins(): void {
+  if (save.coins < HINT_COST) return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+  save.coins -= HINT_COST;
+  closeOverlays();
+  giveHint();
+}
+
+async function hintFromAd(): Promise<void> {
+  if (!(await watchAd())) return;
+  closeOverlays();
+  giveHint();
+}
+
+function giveHint(): void {
+  if (!play || play.ended) return;
   save.stats.hintsUsed++;
   // Pick a kite that can fly now, preferring the one that frees the most others.
   const board = play.board;
@@ -762,6 +862,7 @@ async function winLevel(): Promise<void> {
   const oldCoins = save.coins;
   const lines: [string, number][] = [];
   let trophyMonth: string | null = null;
+  let earned = 0;
 
   // Save first, so nothing is lost if the app closes during the celebration.
   if (daily) {
@@ -769,11 +870,13 @@ async function winLevel(): Promise<void> {
     if (first) {
       trophyMonth = recordChallenge(save, state.day);
       lines.push(['Daily challenge', CHALLENGE_REWARD]);
+      earned += CHALLENGE_REWARD;
     }
     if (state.comboBonus) {
       save.coins += state.comboBonus;
       save.stats.coinsEarned += state.comboBonus;
       lines.push(['Combos', state.comboBonus]);
+      earned += state.comboBonus;
     }
     if (!first && !state.comboBonus) lines.push(['Played for fun', 0]);
   } else {
@@ -781,6 +884,8 @@ async function winLevel(): Promise<void> {
     save.stars[state.level] = Math.max(oldStars, stars);
     save.coins += reward.total;
     save.stats.coinsEarned += reward.total;
+    earned = reward.total;
+    noteLevelCompleted(save);
     save.unlockedLevel = Math.max(save.unlockedLevel, state.level + 1);
     save.currentLevel = Math.min(state.level + 1, MAX_LEVEL);
     lines.push([firstClear ? 'Level cleared' : 'Replay', reward.base]);
@@ -822,6 +927,8 @@ async function winLevel(): Promise<void> {
   chestBtn.style.display = outcome.chestsEarned.length ? '' : 'none';
   chestBtn.querySelector('span')!.textContent = outcome.chestsEarned.length > 1 ? `Open ${outcome.chestsEarned.length} chests` : 'Open chest';
   $('#complete-next').textContent = daily ? 'Done' : 'Next level';
+  doubleAmount = earned;
+  watchedRewardedHere = false;
   showOverlay('complete');
 
   if (outcome.streakMilestone) {
@@ -865,6 +972,60 @@ async function loseLevel(): Promise<void> {
   const btn = $('#failed-heart');
   btn.classList.toggle('disabled', save.coins < EXTRA_HEART_COST);
   showOverlay('failed');
+}
+
+async function heartFromAd(): Promise<void> {
+  if (!play || !play.ended || play.hearts > 0 || play.adHeartUsed) return;
+  const state = play;
+  if (!(await watchAd()) || play !== state) return;
+  state.adHeartUsed = true;
+  state.hearts = 1;
+  state.ended = false;
+  closeOverlays();
+  renderHearts();
+  renderTools();
+  audio.hint();
+}
+
+async function doubleCoins(): Promise<void> {
+  if (doubleAmount <= 0) return;
+  const amount = doubleAmount;
+  if (!(await watchAd())) return;
+  doubleAmount = 0;
+  watchedRewardedHere = true;
+  const from = save.coins;
+  save.coins += amount;
+  save.stats.coinsEarned += amount;
+  void persist();
+  renderAdButtons();
+  audio.win();
+  await countUp($('#complete-coins'), from, save.coins, 600, () => audio.coinTick());
+}
+
+/** Leaving the level-complete screen: the only place an interstitial may appear. */
+async function afterComplete(next: () => void): Promise<void> {
+  const state = play;
+  if (
+    state &&
+    interstitialAllowed(save, {
+      level: state.level,
+      daily: state.mode === 'daily',
+      tutorial: state.hadTutorial,
+      watchedRewarded: watchedRewardedHere,
+      now: Date.now(),
+      sessionStart,
+    }) &&
+    ads.interstitialLoaded
+  ) {
+    recordInterstitial(save, Date.now());
+    void persist();
+    closeOverlays();
+    audio.suspend();
+    await ads.showInterstitial();
+    audio.resume();
+  }
+  doubleAmount = 0;
+  next();
 }
 
 function buyExtraHeart(): void {
@@ -952,6 +1113,14 @@ async function setReminders(on: boolean): Promise<void> {
   renderSettings();
 }
 
+async function openPrivacyOptions(): Promise<void> {
+  if (!ads.privacyOptionsRequired) {
+    toast('No ad privacy choices are needed where you live.');
+    return;
+  }
+  if (!(await ads.showPrivacyOptions())) toast('Privacy options could not open. Please try again later.');
+}
+
 // ---------- Developer menu (test builds only) ----------
 
 let devLevel = 1;
@@ -981,6 +1150,7 @@ function renderDev(): void {
   $('#dev-undos').textContent = String(save.undos);
   $('#dev-chests').textContent = String(save.chests.length);
   $('#dev-day').textContent = String(save.dayOffset);
+  $('#dev-ads').textContent = `${REWARDED_DAILY_CAP - rewardedLeftToday(save, today())} / ${REWARDED_DAILY_CAP}`;
 }
 
 // ---------- Back button ----------
@@ -988,6 +1158,7 @@ function renderDev(): void {
 function goBack(): void {
   if (overlay === 'tutorial') return closeTutorial();
   if (overlay === 'chest') return chestNext();
+  if (overlay === 'hint') return closeOverlays();
   if (overlay === 'pause' || overlay === 'gift' || overlay === 'calendar' || overlay === 'streak' || overlay === 'notify') {
     if (overlay === 'gift') save.giftShown = true;
     closeOverlays();
@@ -1057,12 +1228,35 @@ function wire(): void {
   on('#pause-resume', closeOverlays);
   on('#pause-restart', retry);
   on('#pause-map', () => showScreen('map'));
-  on('#complete-next', () => {
-    if (!play) return;
-    if (play.mode === 'daily') showScreen('daily');
-    else startLevel(Math.min(play.level + 1, MAX_LEVEL));
+  on('#complete-next', () =>
+    void afterComplete(() => {
+      if (!play) return;
+      if (play.mode === 'daily') showScreen('daily');
+      else startLevel(Math.min(play.level + 1, MAX_LEVEL));
+    }),
+  );
+  on('#complete-map', () => void afterComplete(() => showScreen('map')));
+  on('#complete-ad', () => void doubleCoins());
+  on('#failed-ad', () => void heartFromAd());
+  on('#hint-ad', () => void hintFromAd());
+  on('#hint-coins', buyHintWithCoins);
+  on('#hint-cancel', closeOverlays);
+  on('#chest-ad', async () => {
+    const chest = revealedChest();
+    if (!chest || chest.bonus) return;
+    if (await watchAd()) addBonusChest(chest.type);
+    renderAdButtons();
   });
-  on('#complete-map', () => showScreen('map'));
+  on('#streak-ad', async () => {
+    if (!canSaveStreak(save, today())) return closeOverlays();
+    if (!(await watchAd())) return;
+    useStreakSaver(save, today());
+    void persist();
+    toast('Your streak is safe. Play a level today to keep it going!');
+    closeOverlays();
+    showMap();
+  });
+  on('#set-privacy', () => void openPrivacyOptions());
   on('#complete-chest', () => openChests('complete'));
   on('#failed-heart', buyExtraHeart);
   on('#failed-retry', retry);
@@ -1190,8 +1384,13 @@ function wire(): void {
   }
 }
 
+const sessionStart = Date.now();
+
 async function boot(): Promise<void> {
   await loadSave();
+  save.ads.sessions++;
+  if (!save.ads.firstOpen) save.ads.firstOpen = sessionStart;
+  void persist();
   applySettings();
   grantCityChests(save);
   buildDom();
@@ -1199,6 +1398,10 @@ async function boot(): Promise<void> {
   applyLook();
   showScreen('map');
   void scheduleReminders(save, playedToday(save, today()));
+  onChestRevealed(renderAdButtons);
+  ads.onChange(renderAdButtons);
+  // Consent first (where required by law), then the ad SDK starts in the background.
+  void ads.init().then(updateBanner);
   // Lets automated browser checks find a kite that can fly (test builds only).
   if (IS_TEST_BUILD) (window as unknown as Record<string, unknown>).kiteDebug = { play: () => play, renderer };
 }

@@ -5,7 +5,7 @@ import { CALENDAR, canSaveStreak, claimCalendar, recordChallenge, recordPlay, TR
 import { afterWin } from '../src/meta/progress';
 import { checkAchievements, ACHIEVEMENTS } from '../src/meta/achievements';
 import { firstDayOfMonth } from '../src/meta/days';
-import { defaultSave, migrate } from '../src/save';
+import { SAVE_VERSION, defaultSave, migrate } from '../src/save';
 import { makeRng } from '../src/game/rng';
 
 describe('catalogue', () => {
@@ -131,7 +131,7 @@ describe('save version 3', () => {
   it('upgrades a version 2 save, keeping progress and adding a welcome chest', () => {
     const v2 = { version: 2, unlockedLevel: 30, currentLevel: 30, coins: 900, hints: 1, undos: 2, stars: { 1: 3, 2: 2 }, settings: { sound: false, music: true, haptics: true }, giftShown: true };
     const s = migrate(v2);
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.coins).toBe(900);
     expect(s.settings.sound).toBe(false);
     expect(s.chests).toEqual(['level']);
