@@ -3,6 +3,7 @@ import type { Board, Dir, Kite } from './board';
 import { DIR_STEP } from './board';
 import type { City, CityTheme } from '../cities';
 import { KEY_COLORS, SKINS, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
+import type { Decor } from '../meta/events';
 import { DIR_ANGLE, drawFirecracker, drawKite, drawSpinRing, drawWindTile, roundRect } from './kiteArt';
 
 export interface Layout {
@@ -42,6 +43,16 @@ interface Rocket {
   vy: number;
   burstAt: number;
   color: string;
+}
+
+/** Festival decoration: snowflakes, distant kites, colour puffs or sky lanterns. */
+interface Bit {
+  x: number;
+  y: number;
+  v: number;
+  s: number;
+  ph: number;
+  c: string;
 }
 
 interface Cloud {
@@ -123,6 +134,108 @@ export class Renderer {
     this.city = city;
     this.bgCache = null;
     this.roofCache = null;
+  }
+
+  private decor: Decor | null = null;
+  private bits: Bit[] = [];
+
+  /** Festival decoration while playing festival levels (null = none). */
+  setDecor(decor: Decor | null): void {
+    if (this.decor === decor) return;
+    this.decor = decor;
+    this.bits = [];
+    const count = decor === 'snow' ? 46 : decor === 'kites' ? 9 : decor === 'colour' ? 12 : decor === 'lanterns' ? 14 : 0;
+    const colours: Record<Decor, string[]> = {
+      snow: ['#ffffff'],
+      kites: ['#e2574c', '#7b61ff', '#2ec4b6', '#ff4f6d', '#ffb703', '#3a86ff'],
+      colour: ['#ff4fa3', '#ffd23f', '#3ddc97', '#4cc9f0', '#b15cff', '#ff7a1a'],
+      lanterns: ['#ffb347', '#ff9933', '#ffcc66'],
+    };
+    for (let i = 0; i < count; i++) {
+      const list = colours[decor!];
+      this.bits.push({ x: Math.random(), y: Math.random(), v: 0.5 + Math.random(), s: 0.5 + Math.random(), ph: Math.random() * 6.28, c: list[i % list.length] });
+    }
+  }
+
+  private updateDecor(dt: number): void {
+    for (const b of this.bits) {
+      if (this.decor === 'snow') {
+        b.y += dt * 0.05 * b.v;
+        b.x += Math.sin(this.time * 0.8 + b.ph) * dt * 0.01;
+      } else if (this.decor === 'colour' || this.decor === 'lanterns') {
+        b.y -= dt * (this.decor === 'lanterns' ? 0.018 : 0.012) * b.v;
+        b.x += Math.sin(this.time * 0.5 + b.ph) * dt * 0.006;
+      }
+      if (b.y > 1.05) b.y = -0.05;
+      if (b.y < -0.08) b.y = 1.05;
+    }
+  }
+
+  private drawDecor(): void {
+    if (!this.decor) return;
+    const ctx = this.ctx;
+    const W = this.width;
+    const H = this.height;
+    for (const b of this.bits) {
+      const x = b.x * W;
+      if (this.decor === 'snow') {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(x, b.y * H, 1.2 + b.s * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (this.decor === 'kites') {
+        // Distant kites bobbing high in the sky, with strings down to the rooftops.
+        const y = (0.04 + b.y * 0.3) * H + Math.sin(this.time * 1.3 + b.ph) * 6;
+        const s = 7 + b.s * 6;
+        ctx.strokeStyle = 'rgba(90,70,60,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y + s);
+        ctx.quadraticCurveTo(x + 20, y + H * 0.3, x - 10, H);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.sin(this.time * 1.7 + b.ph) * 0.2);
+        ctx.fillStyle = b.c;
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(0, -s);
+        ctx.lineTo(s * 0.75, 0);
+        ctx.lineTo(0, s);
+        ctx.lineTo(-s * 0.75, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      } else if (this.decor === 'colour') {
+        ctx.fillStyle = b.c;
+        ctx.globalAlpha = 0.22;
+        const r = 18 + b.s * 26;
+        const y = b.y * H;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(x + r * 0.7, y + r * 0.3, r * 0.6, 0, Math.PI * 2);
+        ctx.arc(x - r * 0.6, y + r * 0.35, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else {
+        // Sky lanterns: glowing paper lanterns floating up.
+        const y = b.y * H;
+        const s = 6 + b.s * 6;
+        const flick = 0.75 + 0.25 * Math.sin(this.time * 5 + b.ph);
+        ctx.fillStyle = `rgba(255,190,90,${0.18 * flick})`;
+        ctx.beginPath();
+        ctx.arc(x, y, s * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = b.c;
+        roundRect(ctx, x - s * 0.6, y - s, s * 1.2, s * 1.7, s * 0.4);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,245,200,${0.8 * flick})`;
+        ctx.beginPath();
+        ctx.arc(x, y + s * 0.45, s * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   setLook(skin: Skin, sky: SkyTheme): void {
@@ -280,6 +393,7 @@ export class Renderer {
     tick(this.flashes, true);
     tick(this.pops, false, 0.35);
     tick(this.spins, false, 0.2);
+    this.updateDecor(dt);
 
     this.rockets = this.rockets.filter((r) => {
       r.y += r.vy * dt;
@@ -338,6 +452,7 @@ export class Renderer {
     ctx.drawImage(this.bgCache, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawClouds();
+    this.drawDecor();
     if (board) {
       const key = `${board.rows}x${board.cols}@${this.layout.cell},${this.layout.x0},${this.layout.y0}`;
       if (!this.roofCache || key !== this.roofKey || this.roofBoard !== board) {

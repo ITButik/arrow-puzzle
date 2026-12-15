@@ -1601,3 +1601,88 @@ a.btn {
 .postcard.missing .postcard-name {
   color: #9a8fae;
 }
+
+/* Festival screen */
+.ev-head {
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.ev-head h3 {
+  font-size: 22px;
+}
+.ev-days {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  font-weight: 800;
+}
+.ev-path {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.ev-node {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #d9cfe3;
+  color: #6b5f80;
+  font-weight: 900;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+.ev-node svg {
+  width: 60%;
+  height: 60%;
+}
+.ev-node.done {
+  background: #3ddc97;
+  color: #fff;
+}
+.ev-node.current {
+  background: #ff6b3d;
+  color: #fff;
+  animation: dot-pulse 1.4s infinite;
+}
+.ev-prize {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffc531;
+  border: 2px solid #fff;
+}
+.ev-reward {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.ev-reward svg {
+  width: 24px;
+  height: 24px;
+}
+.ev-reward-text {
+  flex: 1;
+}
+.ev-kite {
+  width: 48px;
+  display: flex;
+  justify-content: center;
+}
+.ev-reward:not(.got) .ev-kite {
+  opacity: 0.55;
+}
+.side-btn.festival {
+  background: linear-gradient(#fff5c2, #ffd6e7);
+}

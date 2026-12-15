@@ -2,7 +2,7 @@
 import { CITIES, cityForLevel, type City } from '../cities';
 import { drawKite, kiteThumbnail } from '../game/kiteArt';
 import { ACHIEVEMENTS, checkAchievements, type Achievement, type BadgeIcon } from '../meta/achievements';
-import { KITES, RARITY_INFO, SETS, SKIES, SKINS, trophyFor, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
+import { EVENT_KITES, KITES, RARITY_INFO, SETS, SKIES, SKINS, trophyFor, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
 import { chestsUntilEpic } from '../meta/chests';
 import {
   CALENDAR,
@@ -82,6 +82,21 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
       </div>`;
   }
 
+  // Festival kites: only won in festivals.
+  const fest = EVENT_KITES.map((k) => {
+    const n = save.collection[k.id] ?? 0;
+    const r = RARITY_INFO[k.rarity];
+    return `<div class="kcard ${n ? '' : 'missing'} r-${k.rarity}" style="--rc:${r.color}" data-fkite="${k.id}">
+        <div class="kcard-art"></div>
+        <div class="kcard-name">${n ? k.name : '???'}</div>
+        <div class="kcard-rarity">${r.label}</div>
+      </div>`;
+  }).join('');
+  const festOwned = EVENT_KITES.filter((k) => (save.collection[k.id] ?? 0) > 0).length;
+  html += `<div class="panel set-panel"><div class="line"><h3>Festival kites</h3><b>${festOwned} / ${EVENT_KITES.length}</b></div>
+      <div class="kite-grid">${fest}</div>
+      <div class="muted">Won only during festivals: Uttarayan, Holi, Diwali and Winter Lights.</div></div>`;
+
   // City postcards: one for every finished city.
   const cards = CITIES.map((c) => {
     const got = save.cityChests.includes(c.id);
@@ -105,6 +120,11 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
   });
   root.querySelectorAll<HTMLElement>('[data-trophy]').forEach((el) => {
     el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(trophyFor(el.dataset.trophy!).design, 50));
+  });
+  root.querySelectorAll<HTMLElement>('[data-fkite]').forEach((el) => {
+    const kite = EVENT_KITES.find((k) => k.id === el.dataset.fkite)!;
+    const owned = (save.collection[kite.id] ?? 0) > 0;
+    el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(owned ? kite.design : SILHOUETTE, 50));
   });
   root.querySelectorAll<HTMLElement>('[data-postcard]').forEach((el) => {
     const city = CITIES.find((c) => c.id === el.dataset.postcard)!;
@@ -175,9 +195,11 @@ export function renderShop(root: HTMLElement, cb: ShopCallbacks): void {
       if (equipped) action = `<button class="btn small secondary disabled">In use</button>`;
       else if (owned) action = `<button class="btn small" data-equip="${item.id}">Use</button>`;
       else if (fromSet) action = `<div class="muted small">Complete the ${SETS.find((s) => s.id === fromSet)?.name} set</div>`;
+      else if (!isSkin && (item as SkyTheme).festival) action = `<div class="muted small">Prize of the ${(item as SkyTheme).festival}</div>`;
       else
         action = `<button class="btn small green ${save.coins < item.price ? 'disabled' : ''}" data-buy="${item.id}">${item.price}${ICONS.coin}</button>`;
-      return `<div class="shop-item ${equipped ? 'equipped' : ''} ${!owned && fromSet ? 'locked' : ''}" data-item="${item.id}">
+      const prize = !owned && (fromSet || (!isSkin && (item as SkyTheme).festival));
+      return `<div class="shop-item ${equipped ? 'equipped' : ''} ${prize ? 'locked' : ''}" data-item="${item.id}">
           <div class="shop-art">${isSkin ? '' : skyPreview(item as SkyTheme)}</div>
           <div class="shop-name">${item.name}</div>
           ${action}

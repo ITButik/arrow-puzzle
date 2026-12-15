@@ -39,6 +39,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#2fb26a"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path fill="#ffc531" stroke="#c98a00" stroke-width="1.2" d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6z"/><circle cx="12" cy="19.5" r="2" fill="#c98a00"/></svg>',
   wind: '<svg viewBox="0 0 24 24"><path fill="none" stroke="#3fa9f5" stroke-width="2.4" stroke-linecap="round" d="M3 9h10a3 3 0 1 0-3-3M3 14h14a3 3 0 1 1-3 3"/></svg>',
+  festival:
+    '<svg viewBox="0 0 24 24"><path fill="#ff4f6d" d="M12 2l5 6-5 8-5-8z"/><path fill="#c9244a" d="M12 2v14l-5-8z"/><path fill="none" stroke="#7a4a2a" stroke-width="1.3" d="M12 16c-1 2 1 3 0 6"/><circle cx="4" cy="5" r="1.6" fill="#ffc531"/><circle cx="20" cy="4" r="1.3" fill="#2ec4b6"/><circle cx="19.5" cy="13" r="1.5" fill="#7b61ff"/><circle cx="4.5" cy="14" r="1.2" fill="#ff7a1a"/></svg>',
   play: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4" fill="#fff" opacity=".25"/><path d="M10 8.5v7l6-3.5z" fill="#fff"/></svg>',
 };
 ICONS.tool = ICONS.bulb;

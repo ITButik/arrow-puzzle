@@ -38,10 +38,12 @@ import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
 import { renderMap } from './ui/map';
 import { renderAlbum, renderCalendar, renderDaily, renderProfile, renderShop } from './ui/meta';
 import { pendingTutorial, showTutorial, stopTutorial } from './ui/tutorial';
+import { renderEvent } from './ui/event';
+import { EVENT_LEVELS, EVENT_UNLOCK_LEVEL, FESTIVALS, activeEvent, eventLevel, eventProgress, nextEvent, recordEventWin, type ActiveEvent } from './meta/events';
 
 // ---------- Screens ----------
 
-type ScreenName = 'map' | 'game' | 'settings' | 'dev' | 'album' | 'shop' | 'profile' | 'daily';
+type ScreenName = 'map' | 'game' | 'settings' | 'dev' | 'album' | 'shop' | 'profile' | 'daily' | 'event';
 let screen: ScreenName = 'map';
 
 const SUB_SCREENS: [ScreenName, string][] = [
@@ -49,6 +51,7 @@ const SUB_SCREENS: [ScreenName, string][] = [
   ['shop', 'Shop'],
   ['profile', 'Profile'],
   ['daily', 'Daily challenge'],
+  ['event', 'Festival'],
 ];
 
 function subScreen(id: ScreenName, title: string): string {
@@ -76,6 +79,7 @@ function buildDom(): void {
       <div class="side left">
         <button class="side-btn" id="map-calendar">${ICONS.calendar}<span>Rewards</span><i class="dot"></i></button>
         <button class="side-btn" id="map-daily">${ICONS.trophy}<span>Daily</span><i class="dot"></i></button>
+        <button class="side-btn festival" id="map-event">${ICONS.festival}<span>Festival</span><i class="dot"></i></button>
         <button class="side-btn" id="map-chests">${ICONS.chest}<span>Chests</span><b class="count"></b></button>
       </div>
       <div class="side right">
@@ -158,6 +162,8 @@ function buildDom(): void {
           <div class="line"><span>Chests waiting: <b id="dev-chests">0</b></span><button class="btn secondary" id="dev-add-chests">+3</button></div>
           <div class="line"><span>Rewarded ads today: <b id="dev-ads">0</b></span></div>
           <div class="line"><span>Day offset: <b id="dev-day">0</b></span><button class="btn secondary" id="dev-new-day">New day</button></div>
+          <div class="line"><span>Festival: <b id="dev-event">By date</b></span><button class="btn secondary" id="dev-event-next">Change</button></div>
+          <button class="btn secondary" id="dev-event-reset">Restart festival progress</button>
           <button class="btn secondary" id="dev-tutorials">Show tutorials again</button>
           <button class="btn danger" id="dev-reset">Reset all progress</button>
           <div class="muted">This menu exists only in test builds.</div>
@@ -296,6 +302,7 @@ function showScreen(name: ScreenName): void {
   if (name === 'shop') renderShopScreen();
   if (name === 'profile') renderProfile($('#profile-body'));
   if (name === 'daily') renderDaily($('#daily-body'), startDaily);
+  if (name === 'event') renderEventScreen();
   if (name !== 'game' && name !== 'map') $(`#${name} .scroll-body`).scrollTop = 0;
   setLoop(name === 'game');
   updateBanner();
@@ -408,6 +415,11 @@ function showMap(): void {
   $('#map-calendar').classList.toggle('has-dot', calendarClaimable(save, t));
   $('#map-daily').classList.toggle('has-dot', challengeUnlocked(save) && !challengeDone(save, t));
   $('#map-daily').classList.toggle('locked', !challengeUnlocked(save));
+  // Festival button: only while a festival is on.
+  const ev = currentEvent();
+  const evBtn = $('#map-event');
+  evBtn.style.display = ev ? '' : 'none';
+  evBtn.classList.toggle('has-dot', !!ev && save.unlockedLevel >= EVENT_UNLOCK_LEVEL && eventProgress(save, ev.id).done < EVENT_LEVELS);
   const chests = $('#map-chests');
   chests.classList.toggle('has-count', save.chests.length > 0);
   chests.querySelector('.count')!.textContent = String(save.chests.length);
@@ -545,8 +557,12 @@ const TIPS: Record<number, string> = {
 type Action = { type: 'release'; kites: Kite[]; coin: number } | { type: 'mistake' };
 
 interface PlayState {
-  mode: 'level' | 'daily';
+  mode: 'level' | 'daily' | 'event';
+  /** Level number, or the festival level index (0-based) in festival mode. */
   level: number;
+  data: LevelData;
+  /** The festival being played (festival mode only). */
+  event: ActiveEvent | null;
   day: number;
   board: Board;
   totalKites: number;
@@ -565,12 +581,14 @@ interface PlayState {
 
 let play: PlayState | null = null;
 
-function begin(data: LevelData, mode: 'level' | 'daily', level: number): void {
+function begin(data: LevelData, mode: PlayState['mode'], level: number, event: ActiveEvent | null = null): void {
   const board = Board.fromLevel(data);
   lastSpinTap = null;
   play = {
     mode,
     level,
+    data,
+    event,
     day: today(),
     board,
     totalKites: board.kites.size,
@@ -584,12 +602,17 @@ function begin(data: LevelData, mode: 'level' | 'daily', level: number): void {
     adHeartUsed: false,
     hadTutorial: false,
   };
-  const city = cityForLevel(mode === 'daily' ? playableLevel() : level);
+  const city = event ? event.festival.city : cityForLevel(mode === 'daily' ? playableLevel() : level);
   renderer.setCity(city);
   applyLook();
+  if (event) renderer.setLook(SKIN_BY_ID.get(save.skin) ?? SKINS[0], SKY_BY_ID.get(event.festival.sky) ?? SKIES[0]);
+  renderer.setDecor(event ? event.festival.decor : null);
   renderer.reset();
   audio.playMusic(city.music);
-  if (mode === 'daily') {
+  if (event) {
+    $('#game-level').innerHTML = `${ICONS.festival}<span>Festival ${level + 1}/${EVENT_LEVELS}</span>`;
+    $('#game-tip').textContent = level === 0 ? event.festival.blurb : '';
+  } else if (mode === 'daily') {
     $('#game-level').innerHTML = `${ICONS.trophy}<span>Daily</span>`;
     $('#game-tip').textContent = '';
   } else {
@@ -616,6 +639,22 @@ function startDaily(): void {
   begin(generateDailyChallenge(today()), 'daily', 0);
 }
 
+/** The festival running today (or the one previewed from the developer menu). */
+function currentEvent(): ActiveEvent | null {
+  return activeEvent(today(), IS_TEST_BUILD ? save.devEvent : '');
+}
+
+function startEvent(i: number): void {
+  const ev = currentEvent();
+  if (!ev) return showScreen('map');
+  begin(eventLevel(ev, i), 'event', i, ev);
+}
+
+function renderEventScreen(): void {
+  const t = today();
+  renderEvent($('#event-body'), currentEvent(), t, nextEvent(t), startEvent);
+}
+
 let tutorialShown: Mechanic | null = null;
 
 function openTutorial(m: Mechanic): void {
@@ -632,7 +671,7 @@ function closeTutorial(): void {
   closeOverlays();
   // A level may use two new kite types at once.
   if (play) {
-    const next = pendingTutorial(play.mode === 'daily' ? generateDailyChallenge(play.day) : getLevel(play.level));
+    const next = pendingTutorial(play.data);
     if (next) openTutorial(next);
   }
 }
@@ -894,9 +933,13 @@ async function winLevel(): Promise<void> {
 
   const stars = starsFor(state.mistakes);
   const daily = state.mode === 'daily';
-  const kind = daily ? 'normal' : levelKind(state.level);
-  const firstClear = !daily && state.level >= save.unlockedLevel;
-  const oldStars = daily ? 3 : (save.stars[state.level] ?? 0);
+  const festival = state.mode === 'event' ? state.event : null;
+  const special = state.mode !== 'level';
+  const kind = special ? 'normal' : levelKind(state.level);
+  const firstClear = !special && state.level >= save.unlockedLevel;
+  const oldStars = special ? 3 : (save.stars[state.level] ?? 0);
+  let festivalText = '';
+  const festivalChests: ('epic')[] = [];
   const oldTotalStars = totalStars();
   const oldCoins = save.coins;
   const lines: [string, number][] = [];
@@ -918,6 +961,25 @@ async function winLevel(): Promise<void> {
       earned += state.comboBonus;
     }
     if (!first && !state.comboBonus) lines.push(['Played for fun', 0]);
+  } else if (festival) {
+    const res = recordEventWin(save, festival, state.level);
+    lines.push(['Festival level', res.coins]);
+    earned += res.coins;
+    if (state.comboBonus) {
+      save.coins += state.comboBonus;
+      save.stats.coinsEarned += state.comboBonus;
+      lines.push(['Combos', state.comboBonus]);
+      earned += state.comboBonus;
+    }
+    const won: string[] = [];
+    for (const r of res.rewards) {
+      // Prize coins are not part of "double your coins".
+      lines.push([r.kite ? `Prize: ${r.kite.name}` : 'Festival prize', r.coins]);
+      if (r.kite) won.push(`the ${r.kite.name} kite`);
+      if (r.chest) festivalChests.push('epic');
+      if (r.sky) won.push(`the "${SKY_BY_ID.get(r.sky)?.name}" sky theme`);
+    }
+    if (won.length) festivalText = `Festival prize! You won ${won.join(' and ')}.`;
   } else {
     const reward = coinsFor({ stars, kind, firstClear, comboBonus: state.comboBonus });
     save.stars[state.level] = Math.max(oldStars, stars);
@@ -936,6 +998,7 @@ async function winLevel(): Promise<void> {
   save.stats.threeStarStreak = stars === 3 ? save.stats.threeStarStreak + 1 : 0;
   save.stats.bestThreeStarStreak = Math.max(save.stats.bestThreeStarStreak, save.stats.threeStarStreak);
   const outcome: WinOutcome = afterWin(save, { firstClear, kind, kites: state.totalKites, today: today() });
+  outcome.chestsEarned.push(...festivalChests);
   for (const a of outcome.achievements) lines.push([a.name, a.reward]);
   void persist();
   void scheduleReminders(save, true);
@@ -948,14 +1011,16 @@ async function winLevel(): Promise<void> {
   await wait(1000);
   if (play !== state) return;
 
-  $('#complete-title').textContent = daily ? 'Challenge complete!' : stars === 3 ? 'Perfect!' : 'Level complete!';
-  const cityDone = !daily && outcome.chestsEarned.includes('city') ? cityForLevel(state.level) : null;
+  $('#complete-title').textContent = daily ? 'Challenge complete!' : festival ? 'Festival level done!' : stars === 3 ? 'Perfect!' : 'Level complete!';
+  const cityDone = !special && outcome.chestsEarned.includes('city') ? cityForLevel(state.level) : null;
   $('#complete-text').textContent = trophyMonth
     ? `You won the ${trophyFor(trophyMonth).name}!`
-    : cityDone
+    : festivalText
+      ? festivalText
+      : cityDone
       ? `${cityDone.name} complete! New postcard in your Album, and a big city chest.`
       : '';
-  $('#complete-total').style.display = daily ? 'none' : '';
+  $('#complete-total').style.display = special ? 'none' : '';
   const totalEl = $('#complete-total span');
   totalEl.textContent = String(oldTotalStars);
   const starBox = $('#complete-stars');
@@ -964,13 +1029,19 @@ async function winLevel(): Promise<void> {
   const coinEl = $('#complete-coins');
   coinEl.textContent = String(oldCoins);
   const bar = $('#complete-chestbar');
-  bar.style.display = daily ? 'none' : '';
+  bar.style.display = special ? 'none' : '';
   const earnedLevelChest = outcome.chestsEarned.includes('level');
   renderChestBar(bar, earnedLevelChest ? LEVELS_PER_LEVEL_CHEST : save.chestBar, earnedLevelChest);
   const chestBtn = $('#complete-chest');
   chestBtn.style.display = outcome.chestsEarned.length ? '' : 'none';
   chestBtn.querySelector('span')!.textContent = outcome.chestsEarned.length > 1 ? `Open ${outcome.chestsEarned.length} chests` : 'Open chest';
-  $('#complete-next').textContent = daily ? 'Done' : 'Next level';
+  $('#complete-next').textContent = daily
+    ? 'Done'
+    : festival
+      ? eventProgress(save, festival.id).done < EVENT_LEVELS
+        ? 'Next festival level'
+        : 'Done'
+      : 'Next level';
   doubleAmount = earned;
   watchedRewardedHere = false;
   showOverlay('complete');
@@ -1053,7 +1124,8 @@ async function afterComplete(next: () => void): Promise<void> {
     state &&
     interstitialAllowed(save, {
       level: state.level,
-      daily: state.mode === 'daily',
+      // No interstitials after the daily challenge or festival levels.
+      daily: state.mode !== 'level',
       tutorial: state.hadTutorial,
       watchedRewarded: watchedRewardedHere,
       now: Date.now(),
@@ -1088,11 +1160,12 @@ function buyExtraHeart(): void {
 function retry(): void {
   if (!play) return;
   if (play.mode === 'daily') startDaily();
+  else if (play.mode === 'event') startEvent(play.level);
   else startLevel(play.level);
 }
 
 function leaveGame(): void {
-  showScreen(play?.mode === 'daily' ? 'daily' : 'map');
+  showScreen(play?.mode === 'daily' ? 'daily' : play?.mode === 'event' ? 'event' : 'map');
 }
 
 // ---------- Render loop (runs only on the game screen to save battery) ----------
@@ -1194,6 +1267,7 @@ function renderDev(): void {
   $('#dev-undos').textContent = String(save.undos);
   $('#dev-chests').textContent = String(save.chests.length);
   $('#dev-day').textContent = String(save.dayOffset);
+  $('#dev-event').textContent = save.devEvent ? `${FESTIVALS[save.devEvent as keyof typeof FESTIVALS]?.name ?? save.devEvent} (preview)` : 'By date';
   $('#dev-ads').textContent = `${REWARDED_DAILY_CAP - rewardedLeftToday(save, today())} / ${REWARDED_DAILY_CAP}`;
 }
 
@@ -1245,6 +1319,7 @@ function wire(): void {
   });
   on('#map-calendar', openCalendar);
   on('#map-daily', () => showScreen('daily'));
+  on('#map-event', () => showScreen('event'));
   on('#map-chests', () => {
     if (save.chests.length) openChests('map');
     else toast('No chests right now. Every 5 levels gives a chest!');
@@ -1276,7 +1351,12 @@ function wire(): void {
     void afterComplete(() => {
       if (!play) return;
       if (play.mode === 'daily') showScreen('daily');
-      else startLevel(Math.min(play.level + 1, MAX_LEVEL));
+      else if (play.mode === 'event') {
+        const ev = currentEvent();
+        const done = ev ? eventProgress(save, ev.id).done : EVENT_LEVELS;
+        if (done < EVENT_LEVELS) startEvent(done);
+        else showScreen('event');
+      } else startLevel(Math.min(play.level + 1, MAX_LEVEL));
     }),
   );
   on('#complete-map', () => void afterComplete(() => showScreen('map')));
@@ -1386,6 +1466,20 @@ function wire(): void {
     void persist();
     renderDev();
     toast('Pretending a new day started');
+  });
+  on('#dev-event-next', () => {
+    // Off -> each festival in turn -> off. Previews run for a week from today.
+    const kinds = ['', ...Object.keys(FESTIVALS)];
+    save.devEvent = kinds[(kinds.indexOf(save.devEvent) + 1) % kinds.length];
+    void persist();
+    renderDev();
+  });
+  on('#dev-event-reset', () => {
+    const ev = currentEvent();
+    if (!ev) return toast('No festival is on. Pick one to preview first.');
+    delete save.events[ev.id];
+    void persist();
+    toast(`${ev.festival.name} progress restarted`);
   });
   on('#dev-tutorials', () => {
     save.tutorials = [];

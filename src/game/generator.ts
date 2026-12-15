@@ -455,3 +455,37 @@ export function generateDailyChallenge(dayNumber: number): LevelData {
   const params: GenParams = { ...base, cols: 8, rows: 9, kites: 36, hardness: 0.8, longChance: 0.25, ties: 0, locks: 0, wind: 0, spinners: 0, firecrackers: 0 };
   return pickBest(params, 'spike', 0, (i) => hashSeed(0x44415931, dayNumber, i));
 }
+
+/** Which kite types a festival's levels use (on top of basic and long kites). */
+export interface EventMix {
+  ties: number;
+  locks: number;
+  wind: number;
+  firecrackers: number;
+}
+
+/**
+ * Festival level i (0-based) of a festival path. Gentle at first, a bit harder every
+ * 5th level. Same for everyone in the same festival.
+ */
+export function generateEventLevel(seed: number, i: number, mix: EventMix): LevelData {
+  const ramp = Math.min(1, i / 14);
+  const peak = i % 5 === 4;
+  const cols = 6 + Math.round(ramp * 2) + (peak ? 1 : 0);
+  const rows = cols + 1;
+  const base = paramsFor(36);
+  const params: GenParams = {
+    ...base,
+    cols,
+    rows,
+    kites: Math.round(cols * rows * (0.38 + ramp * 0.12 + (peak ? 0.04 : 0))),
+    hardness: 0.25 + ramp * 0.35 + (peak ? 0.25 : 0),
+    longChance: 0.22,
+    ties: i >= 1 ? mix.ties : 0,
+    locks: i >= 2 ? mix.locks : 0,
+    wind: i >= 2 ? mix.wind : 0,
+    spinners: 0,
+    firecrackers: mix.firecrackers,
+  };
+  return pickBest(params, peak ? 'spike' : 'normal', 0, (k) => hashSeed(seed, i, k));
+}

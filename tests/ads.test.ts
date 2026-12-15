@@ -10,7 +10,7 @@ import {
   rewardedLeftToday,
   type InterstitialContext,
 } from '../src/meta/adRules';
-import { defaultSave, migrate } from '../src/save';
+import { SAVE_VERSION, defaultSave, migrate } from '../src/save';
 
 const HOUR = 3_600_000;
 
@@ -90,7 +90,7 @@ describe('save migration', () => {
     const v3 = { ...defaultSave(), version: 3 } as Record<string, unknown>;
     delete v3.ads;
     const s = migrate(v3);
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.ads.rewardedToday).toBe(0);
     expect(s.ads.sessions).toBe(0);
   });

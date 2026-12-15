@@ -173,7 +173,55 @@ export const KITES: CollectibleKite[] = SET_DATA.flatMap((s) =>
   })),
 );
 
-export const KITE_BY_ID = new Map(KITES.map((k) => [k.id, k]));
+// ---------- Festival kites (only from festival events, never from chests) ----------
+
+const EVENT_DATA: { id: string; rows: Row[] }[] = [
+  {
+    id: 'ev-winter',
+    rows: [
+      ['Snowflake', 'rare', '#e0f2fe', '#60a5fa', '#ffffff', 'star'],
+      ['Holly Bell', 'epic', '#16a34a', '#b91c1c', '#fde047', 'dots'],
+      ['Midnight Firework', 'legendary', '#1e1b4b', '#7c3aed', '#fde047', 'star'],
+    ],
+  },
+  {
+    id: 'ev-uttarayan',
+    rows: [
+      ['Til-Gud Sweet', 'rare', '#fcd34d', '#b45309', '#ffffff', 'dots'],
+      ['Rooftop Champion', 'epic', '#f43f5e', '#7e22ce', '#facc15', 'checker'],
+      ['Golden Sun Kite', 'legendary', '#facc15', '#ea580c', '#dc2626', 'sun'],
+    ],
+  },
+  {
+    id: 'ev-holi',
+    rows: [
+      ['Pink Gulal', 'rare', '#f472b6', '#be185d', '#fde047', 'dots'],
+      ['Splash', 'epic', '#22d3ee', '#7c3aed', '#facc15', 'swirl'],
+      ['Rainbow Burst', 'legendary', '#f97316', '#16a34a', '#ec4899', 'stripes'],
+    ],
+  },
+  {
+    id: 'ev-diwali',
+    rows: [
+      ['Diya Glow', 'rare', '#fb923c', '#9a3412', '#fde047', 'sun'],
+      ['Rangoli', 'epic', '#e11d48', '#4c1d95', '#22d3ee', 'flower'],
+      ['Golden Lantern', 'legendary', '#fde047', '#b45309', '#dc2626', 'diamond'],
+    ],
+  },
+];
+
+/** Festival kites: the 3 rewards of each festival, in the order they are won. */
+export const EVENT_KITES: CollectibleKite[] = EVENT_DATA.flatMap((s) =>
+  s.rows.map(([name, rarity, light, dark, accent, pattern]) => ({
+    id: `${s.id}:${slug(name)}`,
+    name,
+    set: s.id,
+    rarity,
+    design: { light, dark, accent, pattern },
+  })),
+);
+
+export const KITE_BY_ID = new Map([...KITES, ...EVENT_KITES].map((k) => [k.id, k]));
 
 // ---------- Monthly trophy kites (daily challenge calendar) ----------
 
@@ -316,6 +364,8 @@ export interface SkyTheme {
   /** null = use the city's own sky colours. */
   colors: [string, string, string] | null;
   stars?: boolean;
+  /** Only won in this festival (cannot be bought). */
+  festival?: string;
 }
 
 export const SKIES: SkyTheme[] = [
@@ -324,6 +374,11 @@ export const SKIES: SkyTheme[] = [
   { id: 'monsoon', name: 'Monsoon', price: 800, colors: ['#4b6274', '#8fb3bf', '#d9e4dd'] },
   { id: 'night', name: 'Starry Night', price: 1000, colors: ['#0b1437', '#24366b', '#5b5f97'], stars: true },
   { id: 'festival', name: 'Festival', price: 1200, colors: ['#ff6fa5', '#ffb36b', '#fff0a8'] },
+  // Festival rewards
+  { id: 'ev-winter', name: 'Snowy Night', price: 0, colors: ['#0f1f4d', '#33508f', '#8aa6d6'], stars: true, festival: 'Winter Lights' },
+  { id: 'ev-uttarayan', name: 'Kite Day', price: 0, colors: ['#1597d6', '#7fd0f0', '#fff1a8'], festival: 'Uttarayan Kite Festival' },
+  { id: 'ev-holi', name: 'Holi Colours', price: 0, colors: ['#c056d8', '#ff8fb8', '#ffe27a'], festival: 'Holi Colour Festival' },
+  { id: 'ev-diwali', name: 'Diwali Night', price: 0, colors: ['#1a0f3d', '#4a2a7a', '#d9762b'], stars: true, festival: 'Diwali Lights' },
 ];
 
 export const SKY_BY_ID = new Map(SKIES.map((s) => [s.id, s]));

@@ -15,6 +15,25 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
+### What to try in the current build (Phase 6: festivals, cities, new kites)
+- **Festivals** switch on by date, with a **Festival** button on the map while one is on (from level 8):
+  - **Winter Lights**: 18 December – 5 January (snow, New Year firecracker kites)
+  - **Uttarayan Kite Festival** (Makar Sankranti): 9 – 20 January (kites fill the sky)
+  - **Holi Colour Festival**: around Holi (colour clouds, wind tiles)
+  - **Diwali Lights**: around Diwali (night sky, sky lanterns, firecracker kites)
+  - Each festival has 15 levels. At 5, 10 and 15 levels done you win a special festival kite (only from festivals),
+    coins, an Epic chest (at 10) and the festival's sky theme (at 15).
+  - To try one now: developer menu → **Festival: Change** (previews each festival in turn for a week).
+- **New kite types** (with a short tutorial the first time):
+  - Level 80: **spinner kites** (purple ring of arrows). Tap to turn a quarter turn (free), **double-tap** to fly.
+  - Level 100: **firecracker kites** (little red cracker). When one flies, every kite next to it with a clear path
+    flies too.
+  - From level 120 every level mixes all kite types, each level with its own favourite.
+- **10 new cities**, 20 levels each, each with its own skyline, colours and music:
+  Varanasi, Mumbai, Kolkata, Delhi, Rio de Janeiro, Tokyo, Paris, New York, Cairo, Sydney.
+- **City postcards**: finish a city to get its postcard (Album, near the bottom) and a big city chest.
+- Note: generated levels 80 and up changed in this build (they now use the new kite types).
+
 ### Getting ready for Google Play (Phase 5)
 Step-by-step guide: [docs/release/README.md](docs/release/README.md). Store texts and Play Console answers:
 [docs/release/store-listing.md](docs/release/store-listing.md). Store pictures: the [store/](store/) folder.
@@ -63,7 +82,8 @@ Phase 2: stars, combos, coins, hint, undo, sounds, city map. Phase 3:
 ### Developer menu (test builds only)
 Go to **Settings** and tap the **Version** line **7 times**. You can jump to any level,
 unlock levels, add coins, hints, undos and chests, pretend a new day started (to test daily rewards,
-streak and the daily challenge), show the kite tutorials again, and reset all progress.
+streak and the daily challenge), preview a festival, restart festival progress, show the kite tutorials again,
+and reset all progress.
 
 ## For developers
 - Stack: TypeScript + Vite + Canvas 2D, packaged with Capacitor for Android.
@@ -76,6 +96,8 @@ streak and the daily challenge), show the kite tutorials again, and reset all pr
   Release builds have no developer menu.
 - Store art: `tools/store-art.html` draws the icon layers, Play icon and feature graphic from the game's kite art;
   screenshots are taken from the real game in a phone-sized browser. Privacy policy page: `docs/` (GitHub Pages).
+- Festivals: `src/meta/events.ts` (dates, prizes, festival levels). Holi and Diwali dates are listed per year up to
+  2030; add later years there. Cities: `src/cities.ts`, skylines drawn in `src/skylines.ts`.
 - Ads: `src/ads.ts` (AdMob plugin, consent) and `src/meta/adRules.ts` (when ads may appear, unit-tested).
   Test builds always use Google's demo ad units and the sample AdMob app ID. Real IDs will only be passed to the
   release build (phase 5) from GitHub Secrets (`ADMOB_APP_ID`, `VITE_ADMOB_*`).
