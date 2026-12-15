@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: 'Kite Rush',
   webDir: 'dist',
   plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_kite',
+      iconColor: '#FF6B3D',
+    },
     SystemBars: {
       // Draw the sky behind the status bar; the page adds safe padding itself.
       insetsHandling: 'css',

@@ -1,0 +1,365 @@
+// Album, shop, profile, daily challenge and the 7-day reward calendar.
+import { cityForLevel } from '../cities';
+import { drawKite, kiteThumbnail } from '../game/kiteArt';
+import { ACHIEVEMENTS, checkAchievements, type Achievement, type BadgeIcon } from '../meta/achievements';
+import { KITES, RARITY_INFO, SETS, SKIES, SKINS, trophyFor, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
+import { chestsUntilEpic } from '../meta/chests';
+import {
+  CALENDAR,
+  CHALLENGE_REWARD,
+  CHALLENGE_UNLOCK_LEVEL,
+  TROPHY_GOAL,
+  calendarClaimable,
+  challengeDone,
+  challengeUnlocked,
+  challengesInMonth,
+  visibleStreak,
+} from '../meta/daily';
+import { daysInMonth, firstDayOfMonth, formatDay, monthKeyOf } from '../meta/days';
+import { persist, save, totalStars } from '../save';
+import { today } from '../today';
+import { ICONS } from './dom';
+
+const SILHOUETTE: KiteDesign = { light: '#d9cfe3', dark: '#b9abc8', accent: '#d9cfe3', pattern: 'plain' };
+
+function ownedCount(): number {
+  return KITES.filter((k) => (save.collection[k.id] ?? 0) > 0).length;
+}
+
+function setProgress(setId: string): { owned: number; total: number } {
+  const kites = KITES.filter((k) => k.set === setId);
+  return { owned: kites.filter((k) => (save.collection[k.id] ?? 0) > 0).length, total: kites.length };
+}
+
+function monthName(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+// ---------- Album ----------
+
+export interface AlbumCallbacks {
+  openChests: () => void;
+  changed: (found: Achievement[]) => void;
+}
+
+export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
+  const owned = ownedCount();
+  const pity = chestsUntilEpic(save);
+  let html = `<div class="panel">
+      <div class="line"><h3>Kite album</h3><b>${owned} / ${KITES.length}</b></div>
+      <div class="bar"><div style="width:${(owned / KITES.length) * 100}%"></div></div>
+      <div class="muted">Kites come from chests. Duplicates turn into coins.</div>
+      <div class="line pity">${ICONS.chest}<span>${pity === 1 ? 'Your next chest has a guaranteed Epic kite!' : `Epic kite guaranteed within <b>${pity}</b> chests`}</span></div>
+      ${save.chests.length ? `<button class="btn green" id="album-open">${ICONS.chest}<span>Open chests (${save.chests.length})</span></button>` : ''}
+    </div>`;
+
+  for (const set of SETS) {
+    const p = setProgress(set.id);
+    const claimed = save.setsClaimed.includes(set.id);
+    const complete = p.owned === p.total;
+    const cards = KITES.filter((k) => k.set === set.id)
+      .map((k) => {
+        const n = save.collection[k.id] ?? 0;
+        const r = RARITY_INFO[k.rarity];
+        return `<div class="kcard ${n ? '' : 'missing'} r-${k.rarity}" style="--rc:${r.color}" data-kite="${k.id}">
+            <div class="kcard-art"></div>
+            <div class="kcard-name">${n ? k.name : '???'}</div>
+            <div class="kcard-rarity">${r.label}</div>
+            ${n > 1 ? `<div class="kcard-count">x${n}</div>` : ''}
+          </div>`;
+      })
+      .join('');
+    const footer = claimed
+      ? `<div class="muted">${ICONS.check}<span>Set complete! "${set.name} Set" kite skin unlocked in the Shop.</span></div>`
+      : complete
+        ? `<button class="btn green" data-claim="${set.id}">Claim ${set.reward}${ICONS.coin} + kite skin</button>`
+        : `<div class="muted">Complete the set: ${set.reward} coins + a special kite skin.</div>`;
+    html += `<div class="panel set-panel">
+        <div class="line"><h3>${set.name} set</h3><b>${p.owned} / ${p.total}</b></div>
+        <div class="kite-grid">${cards}</div>
+        ${footer}
+      </div>`;
+  }
+
+  if (save.trophies.length) {
+    html += `<div class="panel"><h3>Monthly trophy kites</h3><div class="kite-grid">${save.trophies
+      .map((m) => `<div class="kcard r-legendary" style="--rc:#f5a524" data-trophy="${m}"><div class="kcard-art"></div><div class="kcard-name">${trophyFor(m).name}</div></div>`)
+      .join('')}</div></div>`;
+  }
+  root.innerHTML = html;
+
+  root.querySelectorAll<HTMLElement>('[data-kite]').forEach((el) => {
+    const kite = KITES.find((k) => k.id === el.dataset.kite)!;
+    const owned = (save.collection[kite.id] ?? 0) > 0;
+    el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(owned ? kite.design : SILHOUETTE, 50));
+  });
+  root.querySelectorAll<HTMLElement>('[data-trophy]').forEach((el) => {
+    el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(trophyFor(el.dataset.trophy!).design, 50));
+  });
+  root.querySelector('#album-open')?.addEventListener('click', cb.openChests);
+  root.querySelectorAll<HTMLElement>('[data-claim]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const set = SETS.find((s) => s.id === el.dataset.claim)!;
+      if (save.setsClaimed.includes(set.id)) return;
+      save.setsClaimed.push(set.id);
+      save.coins += set.reward;
+      save.stats.coinsEarned += set.reward;
+      if (!save.skins.includes(set.skin)) save.skins.push(set.skin);
+      const found = checkAchievements(save);
+      void persist();
+      cb.changed(found);
+    }),
+  );
+}
+
+// ---------- Shop ----------
+
+export interface ShopCallbacks {
+  changed: (msg: string, found: Achievement[]) => void;
+  equipped: () => void;
+}
+
+let shopTab: 'skins' | 'skies' = 'skins';
+
+function skinPreview(skin: Skin): HTMLCanvasElement {
+  const w = 120;
+  const h = 64;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const c = document.createElement('canvas');
+  c.width = w * dpr;
+  c.height = h * dpr;
+  c.style.width = `${w}px`;
+  c.style.height = `${h}px`;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  [0, 1, 2].forEach((i) => drawKite(ctx, 24 + i * 36, 30 + (i === 1 ? -4 : 2), 36, 36, 0, skin.palette[i % skin.palette.length], (i - 1) * 0.15, i));
+  return c;
+}
+
+function skyPreview(sky: SkyTheme): string {
+  const colors = sky.colors ?? (() => {
+    const t = cityForLevel(save.unlockedLevel).theme;
+    return [t.skyTop, t.skyMid, t.skyBottom];
+  })();
+  const stars = sky.stars ? '<i></i><i></i><i></i><i></i>' : '';
+  return `<div class="sky-preview${sky.stars ? ' starry' : ''}" style="background:linear-gradient(${colors[0]},${colors[1]} 60%,${colors[2]})">${stars}</div>`;
+}
+
+export function renderShop(root: HTMLElement, cb: ShopCallbacks): void {
+  const tabs = `<div class="tabs">
+      <button class="tab ${shopTab === 'skins' ? 'on' : ''}" data-tab="skins">Kite skins</button>
+      <button class="tab ${shopTab === 'skies' ? 'on' : ''}" data-tab="skies">Sky themes</button>
+    </div>`;
+  const items = shopTab === 'skins' ? SKINS : SKIES;
+  const cards = items
+    .map((item) => {
+      const isSkin = shopTab === 'skins';
+      const owned = isSkin ? save.skins.includes(item.id) : save.skies.includes(item.id);
+      const equipped = isSkin ? save.skin === item.id : save.sky === item.id;
+      const fromSet = isSkin ? (item as Skin).fromSet : undefined;
+      let action: string;
+      if (equipped) action = `<button class="btn small secondary disabled">In use</button>`;
+      else if (owned) action = `<button class="btn small" data-equip="${item.id}">Use</button>`;
+      else if (fromSet) action = `<div class="muted small">Complete the ${SETS.find((s) => s.id === fromSet)?.name} set</div>`;
+      else
+        action = `<button class="btn small green ${save.coins < item.price ? 'disabled' : ''}" data-buy="${item.id}">${item.price}${ICONS.coin}</button>`;
+      return `<div class="shop-item ${equipped ? 'equipped' : ''} ${!owned && fromSet ? 'locked' : ''}" data-item="${item.id}">
+          <div class="shop-art">${isSkin ? '' : skyPreview(item as SkyTheme)}</div>
+          <div class="shop-name">${item.name}</div>
+          ${action}
+        </div>`;
+    })
+    .join('');
+  root.innerHTML = `${tabs}<div class="panel"><div class="muted">Everything in the shop is just for looks and costs coins only.</div><div class="shop-grid">${cards}</div></div>`;
+
+  if (shopTab === 'skins') {
+    root.querySelectorAll<HTMLElement>('[data-item]').forEach((el) => {
+      const skin = SKINS.find((s) => s.id === el.dataset.item)!;
+      el.querySelector('.shop-art')!.appendChild(skinPreview(skin));
+    });
+  }
+  root.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) =>
+    el.addEventListener('click', () => {
+      shopTab = el.dataset.tab as 'skins' | 'skies';
+      renderShop(root, cb);
+    }),
+  );
+  root.querySelectorAll<HTMLElement>('[data-equip]').forEach((el) =>
+    el.addEventListener('click', () => {
+      if (shopTab === 'skins') save.skin = el.dataset.equip!;
+      else save.sky = el.dataset.equip!;
+      void persist();
+      cb.equipped();
+      renderShop(root, cb);
+    }),
+  );
+  root.querySelectorAll<HTMLElement>('[data-buy]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const id = el.dataset.buy!;
+      const item = (shopTab === 'skins' ? SKINS : SKIES).find((s) => s.id === id)!;
+      if (save.coins < item.price) {
+        cb.changed(`You need ${item.price - save.coins} more coins. Finish levels to earn more!`, []);
+        return;
+      }
+      save.coins -= item.price;
+      if (shopTab === 'skins') {
+        save.skins.push(id);
+        save.skin = id;
+      } else {
+        save.skies.push(id);
+        save.sky = id;
+      }
+      save.stats.itemsBought++;
+      const found = checkAchievements(save);
+      void persist();
+      cb.equipped();
+      cb.changed(`${item.name} is yours!`, found);
+      renderShop(root, cb);
+    }),
+  );
+}
+
+// ---------- Trophy calendar (used by the daily challenge and the profile) ----------
+
+export function monthGrid(monthKey: string): string {
+  const first = firstDayOfMonth(monthKey);
+  const days = daysInMonth(monthKey);
+  const t = today();
+  // Monday-first week. 1970-01-01 (day 0) was a Thursday.
+  const lead = (first + 3) % 7;
+  let cells = '<div class="wd">M</div><div class="wd">T</div><div class="wd">W</div><div class="wd">T</div><div class="wd">F</div><div class="wd">S</div><div class="wd">S</div>';
+  for (let i = 0; i < lead; i++) cells += '<div></div>';
+  for (let d = 0; d < days; d++) {
+    const day = first + d;
+    const done = save.challengeDays.includes(day);
+    const cls = ['day', done ? 'done' : '', day === t ? 'today' : '', day > t ? 'future' : ''].join(' ');
+    cells += `<div class="${cls}">${done ? ICONS.star : `<span>${d + 1}</span>`}</div>`;
+  }
+  const count = challengesInMonth(save, monthKey);
+  const won = save.trophies.includes(monthKey);
+  return `<div class="month">
+      <div class="line"><b>${monthName(monthKey)}</b><span>${count} / ${TROPHY_GOAL} ${won ? ICONS.trophy : ''}</span></div>
+      <div class="month-grid">${cells}</div>
+      <div class="bar"><div style="width:${Math.min(100, (count / TROPHY_GOAL) * 100)}%"></div></div>
+    </div>`;
+}
+
+// ---------- Daily challenge ----------
+
+export function renderDaily(root: HTMLElement, onPlay: () => void): void {
+  const t = today();
+  const month = monthKeyOf(t);
+  const trophy = trophyFor(month);
+  if (!challengeUnlocked(save)) {
+    root.innerHTML = `<div class="panel center">
+        <div class="big-icon">${ICONS.trophy}</div>
+        <h3>Daily challenge</h3>
+        <div>A special puzzle every day, the same for everyone.</div>
+        <div class="muted">Unlocks at level ${CHALLENGE_UNLOCK_LEVEL}.</div>
+      </div>`;
+    return;
+  }
+  const done = challengeDone(save, t);
+  const won = save.trophies.includes(month);
+  root.innerHTML = `<div class="panel center">
+      <div class="muted">${formatDay(t)}</div>
+      <h3>Today's puzzle</h3>
+      <div>A tricky puzzle, the same for everyone today.</div>
+      ${
+        done
+          ? `<div class="done-line">${ICONS.check}<b>Completed! A new puzzle comes tomorrow.</b></div>
+             <button class="btn secondary" id="daily-play">Play again for fun</button>`
+          : `<button class="btn big green" id="daily-play">Play · +${CHALLENGE_REWARD}${ICONS.coin}</button>`
+      }
+    </div>
+    <div class="panel">
+      <div class="trophy-row"><div class="trophy-art"></div>
+        <div><b>${trophy.name}</b><div class="muted">${won ? 'You won this trophy kite!' : `Complete ${TROPHY_GOAL} daily challenges this month to win it.`}</div></div>
+      </div>
+      ${monthGrid(month)}
+    </div>`;
+  root.querySelector('.trophy-art')!.appendChild(kiteThumbnail(won ? trophy.design : SILHOUETTE, 56));
+  root.querySelector('#daily-play')!.addEventListener('click', onPlay);
+}
+
+// ---------- 7-day reward calendar ----------
+
+function rewardIcon(i: number): string {
+  const r = CALENDAR[i];
+  if (r.chest) return ICONS.chest;
+  if (r.hints) return ICONS.bulb;
+  if (r.undos) return ICONS.undo;
+  return ICONS.coin;
+}
+
+export function renderCalendar(root: HTMLElement): boolean {
+  const claimable = calendarClaimable(save, today());
+  const next = save.calendar.next;
+  root.innerHTML = CALENDAR.map((r, i) => {
+    const claimed = i < next;
+    const isToday = i === next && claimable;
+    const cls = ['cal-day', claimed ? 'claimed' : '', isToday ? 'today' : '', i === 6 ? 'big' : ''].join(' ');
+    return `<div class="${cls}">
+        <div class="cal-label">Day ${i + 1}</div>
+        <div class="cal-icon">${claimed ? ICONS.check : rewardIcon(i)}</div>
+        <div class="cal-text">${r.label}</div>
+      </div>`;
+  }).join('');
+  return claimable;
+}
+
+// ---------- Profile ----------
+
+const BADGE_ICON: Record<BadgeIcon, string> = {
+  kite: ICONS.kite,
+  level: ICONS.level,
+  star: ICONS.star,
+  combo: ICONS.combo,
+  city: ICONS.city,
+  flame: ICONS.flame,
+  chest: ICONS.chest,
+  album: ICONS.album,
+  trophy: ICONS.trophy,
+  coin: ICONS.coin,
+  tool: ICONS.bulb,
+  shop: ICONS.shop,
+};
+
+export function renderProfile(root: HTMLElement): void {
+  const s = save.stats;
+  const t = today();
+  const stats: [string, string | number][] = [
+    ['Levels completed', s.levelsCompleted],
+    ['Stars', totalStars()],
+    ['Kites released', s.kitesReleased],
+    ['Best combo', `x${s.bestCombo}`],
+    ['Streak now', `${visibleStreak(save, t)} days`],
+    ['Best streak', `${save.streak.best} days`],
+    ['Chests opened', s.chestsOpened],
+    ['Kites collected', `${ownedCount()} / ${KITES.length}`],
+    ['Daily challenges', s.challengesDone],
+    ['Flame levels', s.flameLevels],
+  ];
+  const earned = ACHIEVEMENTS.filter((a) => save.achievements.includes(a.id)).length;
+  root.innerHTML = `<div class="panel">
+      <h3>Stats</h3>
+      <div class="stat-grid">${stats.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    </div>
+    <div class="panel">
+      <h3>Trophy calendar</h3>
+      ${monthGrid(monthKeyOf(t))}
+      ${save.trophies.length ? `<div class="muted">Trophies won: ${save.trophies.map((m) => trophyFor(m).name).join(', ')}</div>` : ''}
+    </div>
+    <div class="panel">
+      <div class="line"><h3>Achievements</h3><b>${earned} / ${ACHIEVEMENTS.length}</b></div>
+      <div class="ach-list">${ACHIEVEMENTS.map((a) => {
+        const got = save.achievements.includes(a.id);
+        return `<div class="ach ${got ? 'got' : ''}">
+            <div class="ach-badge">${BADGE_ICON[a.icon]}</div>
+            <div class="ach-text"><b>${a.name}</b><span>${a.description}</span></div>
+            <div class="ach-reward">${got ? ICONS.check : `${a.reward}${ICONS.coin}`}</div>
+          </div>`;
+      }).join('')}</div>
+    </div>`;
+}

@@ -4,31 +4,85 @@ import { Capacitor } from '@capacitor/core';
 import { audio } from './audio';
 import { IS_TEST_BUILD, VERSION_LABEL } from './build-info';
 import { cityForLevel } from './cities';
-import { Board, type Kite } from './game/board';
+import { Board, type BlockInfo, type Kite, type LevelData } from './game/board';
+import { generateDailyChallenge, type Mechanic } from './game/generator';
 import { Renderer } from './game/render';
 import { COMBO_WINDOW_MS, EXTRA_HEART_COST, HINT_COST, UNDO_COST, coinsFor, comboCoin, starsFor } from './game/rewards';
 import { haptics, setHaptics } from './haptics';
 import { getLevel, levelKind, MAX_LEVEL } from './levels';
+import type { Achievement } from './meta/achievements';
+import { SKIES, SKINS, SKIN_BY_ID, SKY_BY_ID, trophyFor } from './meta/catalog';
+import {
+  CHALLENGE_REWARD,
+  STREAK_MILESTONES,
+  STREAK_SAVER_COST,
+  calendarClaimable,
+  canSaveStreak,
+  challengeDone,
+  challengeUnlocked,
+  claimCalendar,
+  playedToday,
+  recordChallenge,
+  resetBrokenStreak,
+  useStreakSaver,
+  visibleStreak,
+} from './meta/daily';
+import { LEVELS_PER_LEVEL_CHEST, afterWin, grantCityChests, type WinOutcome } from './meta/progress';
+import { cancelReminders, requestNotificationPermission, scheduleReminders } from './notifications';
 import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './save';
+import { today } from './today';
+import { chestNext, startChests, tapChest } from './ui/chest';
 import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
 import { renderMap } from './ui/map';
+import { renderAlbum, renderCalendar, renderDaily, renderProfile, renderShop } from './ui/meta';
+import { pendingTutorial, showTutorial, stopTutorial } from './ui/tutorial';
 
 // ---------- Screens ----------
 
-type ScreenName = 'map' | 'game' | 'settings' | 'dev';
+type ScreenName = 'map' | 'game' | 'settings' | 'dev' | 'album' | 'shop' | 'profile' | 'daily';
 let screen: ScreenName = 'map';
+
+const SUB_SCREENS: [ScreenName, string][] = [
+  ['album', 'Album'],
+  ['shop', 'Shop'],
+  ['profile', 'Profile'],
+  ['daily', 'Daily challenge'],
+];
+
+function subScreen(id: ScreenName, title: string): string {
+  return `<section id="${id}" class="screen sky-bg sub">
+      <div class="map-header">
+        <button class="icon-btn" data-back aria-label="Back">${ICONS.back}</button>
+        <div class="screen-title">${title}</div>
+        <div class="pill small coins-pill">${ICONS.coin}<span>0</span></div>
+      </div>
+      <div class="scroll-body" id="${id}-body"></div>
+    </section>`;
+}
 
 function buildDom(): void {
   $('#app').innerHTML = `
     <section id="map" class="screen">
       <div class="map-scroll" id="map-scroll"></div>
       <div class="map-top">
+        <button class="pill" id="map-streak">${ICONS.flame}<span>0</span></button>
         <div class="pill" id="map-stars">${ICONS.star}<span>0</span></div>
         <div class="pill" id="map-coins">${ICONS.coin}<span>0</span></div>
         <div class="spacer"></div>
         <button class="icon-btn" id="map-settings" aria-label="Settings">${ICONS.gear}</button>
       </div>
+      <div class="side left">
+        <button class="side-btn" id="map-calendar">${ICONS.calendar}<span>Rewards</span><i class="dot"></i></button>
+        <button class="side-btn" id="map-daily">${ICONS.trophy}<span>Daily</span><i class="dot"></i></button>
+        <button class="side-btn" id="map-chests">${ICONS.chest}<span>Chests</span><b class="count"></b></button>
+      </div>
+      <div class="side right">
+        <button class="side-btn" id="map-album">${ICONS.album}<span>Album</span></button>
+        <button class="side-btn" id="map-shop">${ICONS.shop}<span>Shop</span></button>
+        <button class="side-btn" id="map-profile">${ICONS.profile}<span>Profile</span></button>
+      </div>
       <div class="map-bottom">
+        <div class="chest-bar" id="map-chestbar">${ICONS.chest}<div class="segments"></div><span></span></div>
         <button class="btn big" id="map-play"></button>
       </div>
       <div class="version-corner" id="map-version">${VERSION_LABEL}</div>
@@ -50,47 +104,56 @@ function buildDom(): void {
       </div>
     </section>
 
-    <section id="settings" class="screen sky-bg">
+    ${SUB_SCREENS.map(([id, title]) => subScreen(id, title)).join('')}
+
+    <section id="settings" class="screen sky-bg sub">
       <div class="map-header">
-        <button class="icon-btn" id="settings-back" aria-label="Back">${ICONS.back}</button>
+        <button class="icon-btn" data-back aria-label="Back">${ICONS.back}</button>
         <div class="screen-title">Settings</div>
         <div style="width:48px"></div>
       </div>
-      <div class="panel">
-        <div class="line"><span>Sound effects</span><button class="switch" id="set-sound"></button></div>
-        <div class="line"><span>Music</span><button class="switch" id="set-music"></button></div>
-        <div class="line"><span>Vibration</span><button class="switch" id="set-haptics"></button></div>
-      </div>
-      <div class="panel">
-        <h3>About</h3>
-        <div class="line version-tap" id="settings-version"><span>Version</span><span class="muted">${VERSION_LABEL}</span></div>
+      <div class="scroll-body">
+        <div class="panel">
+          <div class="line"><span>Sound effects</span><button class="switch" id="set-sound"></button></div>
+          <div class="line"><span>Music</span><button class="switch" id="set-music"></button></div>
+          <div class="line"><span>Vibration</span><button class="switch" id="set-haptics"></button></div>
+          <div class="line"><span>Daily reminder<br><small class="muted">At most 1 a day, never at night</small></span><button class="switch" id="set-notify"></button></div>
+        </div>
+        <div class="panel">
+          <h3>About</h3>
+          <div class="line version-tap" id="settings-version"><span>Version</span><span class="muted">${VERSION_LABEL}</span></div>
+        </div>
       </div>
     </section>
 
-    <section id="dev" class="screen sky-bg">
+    <section id="dev" class="screen sky-bg sub">
       <div class="map-header">
-        <button class="icon-btn" id="dev-back" aria-label="Back">${ICONS.back}</button>
+        <button class="icon-btn" data-back aria-label="Back">${ICONS.back}</button>
         <div class="screen-title">Developer</div>
         <div style="width:48px"></div>
       </div>
-      <div class="panel">
-        <h3>Jump to level</h3>
-        <div class="line">
-          <div class="stepper">
-            <button class="icon-btn" id="dev-minus10">−10</button>
-            <button class="icon-btn" id="dev-minus">−</button>
-            <div class="num" id="dev-level">1</div>
-            <button class="icon-btn" id="dev-plus">+</button>
-            <button class="icon-btn" id="dev-plus10">+10</button>
+      <div class="scroll-body">
+        <div class="panel">
+          <h3>Jump to level</h3>
+          <div class="line">
+            <div class="stepper">
+              <button class="icon-btn" id="dev-minus10">−10</button>
+              <button class="icon-btn" id="dev-minus">−</button>
+              <div class="num" id="dev-level">1</div>
+              <button class="icon-btn" id="dev-plus">+</button>
+              <button class="icon-btn" id="dev-plus10">+10</button>
+            </div>
           </div>
+          <button class="btn" id="dev-go">Play this level</button>
+          <button class="btn secondary" id="dev-unlock">Unlock up to this level</button>
+          <div class="line"><span>Coins: <b id="dev-coins">0</b></span><button class="btn secondary" id="dev-add-coins">+500</button></div>
+          <div class="line"><span>Hints <b id="dev-hints">0</b> · Undos <b id="dev-undos">0</b></span><button class="btn secondary" id="dev-add-tools">+5 each</button></div>
+          <div class="line"><span>Chests waiting: <b id="dev-chests">0</b></span><button class="btn secondary" id="dev-add-chests">+3</button></div>
+          <div class="line"><span>Day offset: <b id="dev-day">0</b></span><button class="btn secondary" id="dev-new-day">New day</button></div>
+          <button class="btn secondary" id="dev-tutorials">Show tutorials again</button>
+          <button class="btn danger" id="dev-reset">Reset all progress</button>
+          <div class="muted">This menu exists only in test builds.</div>
         </div>
-        <button class="btn" id="dev-go">Play this level</button>
-        <button class="btn secondary" id="dev-unlock">Unlock up to this level</button>
-        <div class="line"><span>Coins: <b id="dev-coins">0</b></span><button class="btn secondary" id="dev-add-coins">+500</button></div>
-        <div class="line"><span>Hints <b id="dev-hints">0</b> · Undos <b id="dev-undos">0</b></span><button class="btn secondary" id="dev-add-tools">+5 each</button></div>
-        <div class="line"><span>Day offset: <b id="dev-day">0</b></span><button class="btn secondary" id="dev-new-day">New day</button></div>
-        <button class="btn danger" id="dev-reset">Reset all progress</button>
-        <div class="muted">This menu exists only in test builds.</div>
       </div>
     </section>
 
@@ -110,7 +173,9 @@ function buildDom(): void {
         <div class="big-stars" id="complete-stars"></div>
         <div class="rewards" id="complete-rewards"></div>
         <div class="coin-total">${ICONS.coin}<span id="complete-coins">0</span></div>
+        <div class="chest-bar in-card" id="complete-chestbar">${ICONS.chest}<div class="segments"></div><span></span></div>
         <p id="complete-text"></p>
+        <button class="btn green" id="complete-chest">${ICONS.chest}<span>Open chest</span></button>
         <button class="btn big green" id="complete-next">Next level</button>
         <button class="btn secondary" id="complete-map">Map</button>
       </div>
@@ -140,6 +205,58 @@ function buildDom(): void {
       </div>
     </div>
 
+    <div class="overlay" id="ov-tutorial">
+      <div class="card">
+        <div class="new-tag">New kite!</div>
+        <h2 id="tut-title"></h2>
+        <canvas id="tut-canvas"></canvas>
+        <p id="tut-text"></p>
+        <button class="btn big green" id="tut-ok">Got it!</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-chest">
+      <div class="chest-stage">
+        <div class="chest-title" id="chest-title"></div>
+        <button class="chest-box" id="chest-box" aria-label="Open chest"></button>
+        <div class="chest-hint" id="chest-hint"></div>
+        <div class="chest-cards" id="chest-cards"></div>
+        <div class="chest-coins" id="chest-coins"></div>
+        <div class="chest-pity" id="chest-pity"></div>
+        <button class="btn big green" id="chest-next">Great!</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-calendar">
+      <div class="card wide">
+        <h2>Daily rewards</h2>
+        <p>Come back every day for a new reward. Day 7 is an Epic kite chest!</p>
+        <div class="cal-grid" id="cal-grid"></div>
+        <button class="btn big green" id="cal-claim">Claim</button>
+        <button class="btn secondary" id="cal-close">Close</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-streak">
+      <div class="card">
+        <div class="gift-icon">${ICONS.flame}</div>
+        <h2>Your flame flickered</h2>
+        <p id="streak-text"></p>
+        <button class="btn big green" id="streak-save">${ICONS.flame}<span>Keep my streak</span><span class="price">${STREAK_SAVER_COST}${ICONS.coin}</span></button>
+        <button class="btn secondary" id="streak-fresh">Start a new streak</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-notify">
+      <div class="card">
+        <div class="gift-icon">${ICONS.bell}</div>
+        <h2>A friendly reminder?</h2>
+        <p>We can send you one short reminder a day when your daily puzzle is ready or your streak needs you. Never at night, and you can turn it off any time in Settings.</p>
+        <button class="btn big green" id="notify-yes">Yes, remind me</button>
+        <button class="btn secondary" id="notify-no">No, thanks</button>
+      </div>
+    </div>
+
     <div class="toast" id="toast"></div>
   `;
 }
@@ -148,13 +265,23 @@ function showScreen(name: ScreenName): void {
   screen = name;
   document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === name));
   closeOverlays();
+  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
   if (name === 'map') showMap();
   if (name === 'dev') renderDev();
   if (name === 'settings') renderSettings();
+  if (name === 'album') renderAlbumScreen();
+  if (name === 'shop') renderShopScreen();
+  if (name === 'profile') renderProfile($('#profile-body'));
+  if (name === 'daily') renderDaily($('#daily-body'), startDaily);
+  if (name !== 'game' && name !== 'map') $(`#${name} .scroll-body`).scrollTop = 0;
   setLoop(name === 'game');
 }
 
-type OverlayName = 'pause' | 'complete' | 'failed' | 'gift';
+function refreshCoins(): void {
+  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
+}
+
+type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify';
 let overlay: OverlayName | null = null;
 
 function showOverlay(name: OverlayName): void {
@@ -164,8 +291,27 @@ function showOverlay(name: OverlayName): void {
 }
 
 function closeOverlays(): void {
+  if (overlay === 'tutorial') stopTutorial();
   overlay = null;
   document.querySelectorAll('.overlay').forEach((el) => el.classList.remove('active'));
+}
+
+// Messages shown one after another (achievements, milestones).
+const toastQueue: string[] = [];
+let toasting = false;
+async function queueToast(text: string): Promise<void> {
+  toastQueue.push(text);
+  if (toasting) return;
+  toasting = true;
+  while (toastQueue.length) {
+    toast(toastQueue.shift()!);
+    await wait(2300);
+  }
+  toasting = false;
+}
+
+function announceAchievements(list: Achievement[]): void {
+  for (const a of list) void queueToast(`Achievement: ${a.name}${a.name.endsWith('!') ? '' : '!'} +${a.reward} coins`);
 }
 
 // ---------- Map ----------
@@ -174,14 +320,138 @@ function playableLevel(): number {
   return Math.min(save.currentLevel, save.unlockedLevel, MAX_LEVEL);
 }
 
+function renderChestBar(el: HTMLElement, filled: number, earned = false): void {
+  const segs = el.querySelector('.segments')!;
+  segs.innerHTML = Array.from({ length: LEVELS_PER_LEVEL_CHEST }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
+  el.querySelector('span')!.textContent = earned ? 'Chest!' : `${filled}/${LEVELS_PER_LEVEL_CHEST}`;
+}
+
 function showMap(): void {
   renderMap({ onLevel: (n) => startLevel(n) });
+  const t = today();
   $('#map-coins span').textContent = String(save.coins);
   $('#map-stars span').textContent = String(totalStars());
+  const streak = visibleStreak(save, t);
+  $('#map-streak span').textContent = String(streak);
+  $('#map-streak').classList.toggle('dim', !playedToday(save, t));
+  $('#map-calendar').classList.toggle('has-dot', calendarClaimable(save, t));
+  $('#map-daily').classList.toggle('has-dot', challengeUnlocked(save) && !challengeDone(save, t));
+  $('#map-daily').classList.toggle('locked', !challengeUnlocked(save));
+  const chests = $('#map-chests');
+  chests.classList.toggle('has-count', save.chests.length > 0);
+  chests.querySelector('.count')!.textContent = String(save.chests.length);
+  renderChestBar($('#map-chestbar'), save.chestBar);
   const n = playableLevel();
   const flame = levelKind(n) === 'spike' ? ICONS.flame : '';
   $('#map-play').innerHTML = `${flame}<span>Play level ${n}</span>`;
   audio.playMusic(cityForLevel(n).music);
+  // Popups that belong on the map (one at a time).
+  if (!overlay) void wait(250).then(mapPopups);
+}
+
+let calendarShownDay = -1;
+let streakAskedDay = -1;
+
+/** Show the next popup the map should show, if any: gift, streak saver, daily rewards, reminder question. */
+function mapPopups(): void {
+  if (screen !== 'map' || overlay) return;
+  const t = today();
+  if (!save.giftShown) return showOverlay('gift');
+  if (save.streak.lastDay < t - 1 && save.streak.count > 0) {
+    if (canSaveStreak(save, t)) {
+      if (streakAskedDay !== t) {
+        streakAskedDay = t;
+        $('#streak-text').textContent = `You missed a day, and that's okay! Your ${save.streak.count}-day streak can be restored once a week.`;
+        $('#streak-save').classList.toggle('disabled', save.coins < STREAK_SAVER_COST);
+        return showOverlay('streak');
+      }
+    } else {
+      resetBrokenStreak(save, t);
+      void persist();
+    }
+  }
+  if (calendarClaimable(save, t) && calendarShownDay !== t) {
+    calendarShownDay = t;
+    return openCalendar();
+  }
+  if (!save.notify.asked && save.unlockedLevel >= 4) return showOverlay('notify');
+}
+
+function openCalendar(): void {
+  const claimable = renderCalendar($('#cal-grid'));
+  $('#cal-claim').style.display = claimable ? '' : 'none';
+  $('#cal-close').textContent = claimable ? 'Later' : 'Come back tomorrow';
+  showOverlay('calendar');
+}
+
+function claimToday(): void {
+  const reward = claimCalendar(save, today());
+  if (!reward) return closeOverlays();
+  void persist();
+  audio.win();
+  haptics.success();
+  renderCalendar($('#cal-grid'));
+  void queueToast(`Today's reward: ${reward.label}!`);
+  closeOverlays();
+  if (reward.chest) openChests('map');
+  else showMap();
+}
+
+// ---------- Chests ----------
+
+let chestReturn: 'map' | 'complete' | 'album' = 'map';
+
+function openChests(from: 'map' | 'complete' | 'album'): void {
+  chestReturn = from;
+  const started = startChests((found) => {
+    announceAchievements(found);
+    closeOverlays();
+    refreshCoins();
+    if (chestReturn === 'complete') {
+      $('#complete-chest').style.display = 'none';
+      $('#complete-coins').textContent = String(save.coins);
+      showOverlay('complete');
+    } else if (chestReturn === 'album') {
+      renderAlbumScreen();
+    } else {
+      showMap();
+    }
+  });
+  if (started) showOverlay('chest');
+}
+
+// ---------- Album, shop ----------
+
+function renderAlbumScreen(): void {
+  refreshCoins();
+  renderAlbum($('#album-body'), {
+    openChests: () => openChests('album'),
+    changed: (found) => {
+      audio.win();
+      void queueToast('Set complete! A new kite skin is waiting in the Shop.');
+      announceAchievements(found);
+      renderAlbumScreen();
+    },
+  });
+}
+
+function applyLook(): void {
+  renderer.setLook(SKIN_BY_ID.get(save.skin) ?? SKINS[0], SKY_BY_ID.get(save.sky) ?? SKIES[0]);
+}
+
+function renderShopScreen(): void {
+  refreshCoins();
+  renderShop($('#shop-body'), {
+    equipped: () => {
+      applyLook();
+      refreshCoins();
+    },
+    changed: (msg, found) => {
+      toast(msg);
+      announceAchievements(found);
+      refreshCoins();
+    },
+  });
 }
 
 // ---------- Game ----------
@@ -199,11 +469,14 @@ const TIPS: Record<number, string> = {
   5: 'Release kites quickly in a row for a combo and bonus coins!',
 };
 
-type Action = { type: 'release'; kite: Kite; coin: number } | { type: 'mistake' };
+type Action = { type: 'release'; kites: Kite[]; coin: number } | { type: 'mistake' };
 
 interface PlayState {
+  mode: 'level' | 'daily';
   level: number;
+  day: number;
   board: Board;
+  totalKites: number;
   hearts: number;
   mistakes: number;
   ended: boolean;
@@ -215,11 +488,14 @@ interface PlayState {
 
 let play: PlayState | null = null;
 
-function startLevel(level: number): void {
-  const data = getLevel(level);
+function begin(data: LevelData, mode: 'level' | 'daily', level: number): void {
+  const board = Board.fromLevel(data);
   play = {
+    mode,
     level,
-    board: Board.fromLevel(data),
+    day: today(),
+    board,
+    totalKites: board.kites.size,
     hearts: MAX_HEARTS,
     mistakes: 0,
     ended: false,
@@ -228,20 +504,56 @@ function startLevel(level: number): void {
     comboBonus: 0,
     history: [],
   };
-  save.currentLevel = level;
-  void persist();
-  const city = cityForLevel(level);
+  const city = cityForLevel(mode === 'daily' ? playableLevel() : level);
   renderer.setCity(city);
+  applyLook();
   renderer.reset();
   audio.playMusic(city.music);
-  const flame = levelKind(level) === 'spike' ? ICONS.flame : '';
-  $('#game-level').innerHTML = `${flame}<span>Level ${level}</span>`;
-  $('#game-tip').textContent = TIPS[level] ?? (levelKind(level) === 'spike' ? 'Hard level! Bonus coins if you clear it.' : '');
+  if (mode === 'daily') {
+    $('#game-level').innerHTML = `${ICONS.trophy}<span>Daily</span>`;
+    $('#game-tip').textContent = '';
+  } else {
+    const flame = levelKind(level) === 'spike' ? ICONS.flame : '';
+    $('#game-level').innerHTML = `${flame}<span>Level ${level}</span>`;
+    $('#game-tip').textContent = TIPS[level] ?? (levelKind(level) === 'spike' ? 'Hard level! Bonus coins if you clear it.' : '');
+  }
   $('#combo-text').className = 'combo-text';
   renderHearts();
   renderTools();
   showScreen('game');
   layoutBoard();
+  const tut = pendingTutorial(data);
+  if (tut) openTutorial(tut);
+}
+
+function startLevel(level: number): void {
+  save.currentLevel = level;
+  void persist();
+  begin(getLevel(level), 'level', level);
+}
+
+function startDaily(): void {
+  begin(generateDailyChallenge(today()), 'daily', 0);
+}
+
+let tutorialShown: Mechanic | null = null;
+
+function openTutorial(m: Mechanic): void {
+  tutorialShown = m;
+  showOverlay('tutorial');
+  showTutorial(m);
+}
+
+function closeTutorial(): void {
+  if (tutorialShown && !save.tutorials.includes(tutorialShown)) save.tutorials.push(tutorialShown);
+  tutorialShown = null;
+  void persist();
+  closeOverlays();
+  // A level may use two new kite types at once.
+  if (play) {
+    const next = pendingTutorial(play.mode === 'daily' ? generateDailyChallenge(play.day) : getLevel(play.level));
+    if (next) openTutorial(next);
+  }
 }
 
 function renderHearts(breakIndex = -1): void {
@@ -287,35 +599,46 @@ function onTap(x: number, y: number): void {
   if (!cell) return;
   const kite = play.board.at(cell.r, cell.c);
   if (!kite) return;
-  const blocker = play.board.blockerOf(kite);
-  if (!blocker) releaseKite(kite);
-  else mistake(kite, blocker);
+  const block = play.board.blockerOf(kite);
+  if (!block) releaseKite(kite);
+  else mistake(kite, block);
 }
 
 function releaseKite(kite: Kite): void {
   if (!play) return;
+  const board = play.board;
   const now = performance.now();
   play.combo = play.lastRelease && now - play.lastRelease < COMBO_WINDOW_MS ? play.combo + 1 : 1;
   play.lastRelease = now;
   const coin = comboCoin(play.combo);
   play.comboBonus += coin;
-  play.history.push({ type: 'release', kite, coin });
-  play.board.remove(kite.id);
-  if (renderer.hintId === kite.id) renderer.hintId = null;
-  renderer.launch(kite, play.combo);
+  const group = board.release(kite);
+  play.history.push({ type: 'release', kites: group, coin });
+  if (group.some((k) => k.id === renderer.hintId)) renderer.hintId = null;
+  renderer.launch(group, board, play.combo);
+  // Padlocks whose key just flew away open with a little burst.
+  const keys = new Set(group.map((k) => k.key).filter((k): k is number => k !== null));
+  let unlocked = false;
+  for (const k of board.kites.values()) {
+    if (k.lock !== null && keys.has(k.lock) && !board.keyHolder(k.lock)) {
+      renderer.unlock(k);
+      unlocked = true;
+    }
+  }
   audio.whoosh(play.combo);
+  if (unlocked) audio.star(2);
   haptics.release();
-  save.stats.kitesReleased++;
+  save.stats.kitesReleased += group.length;
   save.stats.bestCombo = Math.max(save.stats.bestCombo, play.combo);
   if (play.combo >= 3) showCombo(play.combo);
   restartComboMeter();
   renderTools();
-  if (play.board.isEmpty) void winLevel();
+  if (board.isEmpty) void winLevel();
 }
 
-function mistake(kite: Kite, blocker: Kite): void {
+function mistake(kite: Kite, block: BlockInfo): void {
   if (!play) return;
-  renderer.bump(kite, blocker);
+  renderer.bump(play.board.group(kite), block.kite);
   play.hearts--;
   play.mistakes++;
   play.combo = 0;
@@ -325,6 +648,8 @@ function mistake(kite: Kite, blocker: Kite): void {
   audio.bump();
   audio.heartLost();
   haptics.mistake();
+  if (block.reason === 'lock') toast('Locked! First release the kite with the matching key.');
+  else if (block.reason === 'loop') toast('The wind would blow this kite round in circles!');
   renderHearts(play.hearts);
   renderTools();
   if (play.hearts <= 0) void loseLevel();
@@ -366,14 +691,19 @@ function useHint(): void {
   if (save.hints > 0) save.hints--;
   else if (save.coins >= HINT_COST) save.coins -= HINT_COST;
   else return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+  save.stats.hintsUsed++;
   // Pick a kite that can fly now, preferring the one that frees the most others.
   const board = play.board;
   const free = board.freeKites();
   let best = free[0];
   let bestScore = -1;
   for (const f of free) {
+    const ids = new Set(board.group(f).map((k) => k.id));
     let opens = 0;
-    for (const k of board.kites.values()) if (k.id !== f.id && board.blockerOf(k)?.id === f.id) opens++;
+    for (const k of board.kites.values()) {
+      const b = ids.has(k.id) ? null : board.blockerOf(k);
+      if (b?.kite && ids.has(b.kite.id)) opens++;
+    }
     if (opens > bestScore) {
       best = f;
       bestScore = opens;
@@ -393,12 +723,15 @@ function useUndo(): void {
   if (save.undos > 0) save.undos--;
   else if (save.coins >= UNDO_COST) save.coins -= UNDO_COST;
   else return toast(`Undo costs ${UNDO_COST} coins. Finish levels to earn more!`);
+  save.stats.undosUsed++;
   play.history.pop();
   if (last.type === 'release') {
-    play.board.add(last.kite);
+    for (const k of last.kites) {
+      play.board.add(k);
+      renderer.popIn(k);
+    }
     play.comboBonus -= last.coin;
-    save.stats.kitesReleased = Math.max(0, save.stats.kitesReleased - 1);
-    renderer.popIn(last.kite);
+    save.stats.kitesReleased = Math.max(0, save.stats.kitesReleased - last.kites.length);
   } else {
     play.hearts = Math.min(MAX_HEARTS, play.hearts + 1);
     play.mistakes = Math.max(0, play.mistakes - 1);
@@ -421,22 +754,47 @@ async function winLevel(): Promise<void> {
   renderTools();
 
   const stars = starsFor(state.mistakes);
-  const kind = levelKind(state.level);
-  const firstClear = state.level >= save.unlockedLevel;
-  const reward = coinsFor({ stars, kind, firstClear, comboBonus: state.comboBonus });
-  const oldStars = save.stars[state.level] ?? 0;
+  const daily = state.mode === 'daily';
+  const kind = daily ? 'normal' : levelKind(state.level);
+  const firstClear = !daily && state.level >= save.unlockedLevel;
+  const oldStars = daily ? 3 : (save.stars[state.level] ?? 0);
   const oldTotalStars = totalStars();
   const oldCoins = save.coins;
+  const lines: [string, number][] = [];
+  let trophyMonth: string | null = null;
 
   // Save first, so nothing is lost if the app closes during the celebration.
-  save.stars[state.level] = Math.max(oldStars, stars);
-  save.coins += reward.total;
+  if (daily) {
+    const first = !challengeDone(save, state.day);
+    if (first) {
+      trophyMonth = recordChallenge(save, state.day);
+      lines.push(['Daily challenge', CHALLENGE_REWARD]);
+    }
+    if (state.comboBonus) {
+      save.coins += state.comboBonus;
+      save.stats.coinsEarned += state.comboBonus;
+      lines.push(['Combos', state.comboBonus]);
+    }
+    if (!first && !state.comboBonus) lines.push(['Played for fun', 0]);
+  } else {
+    const reward = coinsFor({ stars, kind, firstClear, comboBonus: state.comboBonus });
+    save.stars[state.level] = Math.max(oldStars, stars);
+    save.coins += reward.total;
+    save.stats.coinsEarned += reward.total;
+    save.unlockedLevel = Math.max(save.unlockedLevel, state.level + 1);
+    save.currentLevel = Math.min(state.level + 1, MAX_LEVEL);
+    lines.push([firstClear ? 'Level cleared' : 'Replay', reward.base]);
+    if (reward.starBonus) lines.push([`${stars} stars`, reward.starBonus]);
+    if (reward.hardBonus) lines.push(['Hard level', reward.hardBonus]);
+    if (reward.comboBonus) lines.push(['Combos', reward.comboBonus]);
+  }
   save.stats.levelsCompleted++;
   save.stats.threeStarStreak = stars === 3 ? save.stats.threeStarStreak + 1 : 0;
   save.stats.bestThreeStarStreak = Math.max(save.stats.bestThreeStarStreak, save.stats.threeStarStreak);
-  save.unlockedLevel = Math.max(save.unlockedLevel, state.level + 1);
-  save.currentLevel = Math.min(state.level + 1, MAX_LEVEL);
+  const outcome: WinOutcome = afterWin(save, { firstClear, kind, kites: state.totalKites, today: today() });
+  for (const a of outcome.achievements) lines.push([a.name, a.reward]);
   void persist();
+  void scheduleReminders(save, true);
 
   await wait(450);
   if (play !== state) return;
@@ -446,21 +804,32 @@ async function winLevel(): Promise<void> {
   await wait(1000);
   if (play !== state) return;
 
-  $('#complete-title').textContent = stars === 3 ? 'Perfect!' : 'Level complete!';
-  $('#complete-text').textContent = '';
+  $('#complete-title').textContent = daily ? 'Challenge complete!' : stars === 3 ? 'Perfect!' : 'Level complete!';
+  $('#complete-text').textContent = trophyMonth ? `You won the ${trophyFor(trophyMonth).name}!` : '';
+  $('#complete-total').style.display = daily ? 'none' : '';
   const totalEl = $('#complete-total span');
   totalEl.textContent = String(oldTotalStars);
   const starBox = $('#complete-stars');
   starBox.innerHTML = [0, 1, 2].map((i) => `<div class="big-star" data-i="${i}">${ICONS.starEmpty}</div>`).join('');
-  const lines: [string, number][] = [['Level cleared', reward.base]];
-  if (reward.starBonus) lines.push([`${stars} stars`, reward.starBonus]);
-  if (reward.hardBonus) lines.push(['Hard level', reward.hardBonus]);
-  if (reward.comboBonus) lines.push(['Combos', reward.comboBonus]);
-  if (!firstClear) lines[0][0] = 'Replay';
-  $('#complete-rewards').innerHTML = lines.map(([label, v]) => `<div class="reward-line"><span>${label}</span><b>+${v}</b></div>`).join('');
+  $('#complete-rewards').innerHTML = lines.map(([label, v]) => `<div class="reward-line"><span>${label}</span><b>${v ? `+${v}` : ''}</b></div>`).join('');
   const coinEl = $('#complete-coins');
   coinEl.textContent = String(oldCoins);
+  const bar = $('#complete-chestbar');
+  bar.style.display = daily ? 'none' : '';
+  const earnedLevelChest = outcome.chestsEarned.includes('level');
+  renderChestBar(bar, earnedLevelChest ? LEVELS_PER_LEVEL_CHEST : save.chestBar, earnedLevelChest);
+  const chestBtn = $('#complete-chest');
+  chestBtn.style.display = outcome.chestsEarned.length ? '' : 'none';
+  chestBtn.querySelector('span')!.textContent = outcome.chestsEarned.length > 1 ? `Open ${outcome.chestsEarned.length} chests` : 'Open chest';
+  $('#complete-next').textContent = daily ? 'Done' : 'Next level';
   showOverlay('complete');
+
+  if (outcome.streakMilestone) {
+    const m = outcome.streakMilestone;
+    const next = STREAK_MILESTONES.find((x) => x > m);
+    void queueToast(`${m}-day streak! You earned a chest.${next ? ` Next goal: ${next} days.` : ''}`);
+  }
+  announceAchievements(outcome.achievements);
 
   // Stars pop in one by one; new stars fly into the total.
   let total = oldTotalStars;
@@ -511,6 +880,16 @@ function buyExtraHeart(): void {
   audio.hint();
 }
 
+function retry(): void {
+  if (!play) return;
+  if (play.mode === 'daily') startDaily();
+  else startLevel(play.level);
+}
+
+function leaveGame(): void {
+  showScreen(play?.mode === 'daily' ? 'daily' : 'map');
+}
+
 // ---------- Render loop (runs only on the game screen to save battery) ----------
 
 let looping = false;
@@ -546,6 +925,7 @@ function renderSettings(): void {
   $('#set-sound').classList.toggle('on', save.settings.sound);
   $('#set-music').classList.toggle('on', save.settings.music);
   $('#set-haptics').classList.toggle('on', save.settings.haptics);
+  $('#set-notify').classList.toggle('on', save.notify.enabled);
 }
 
 function toggleSetting(key: 'sound' | 'music' | 'haptics'): void {
@@ -554,6 +934,22 @@ function toggleSetting(key: 'sound' | 'music' | 'haptics'): void {
   renderSettings();
   void persist();
   if (key === 'haptics' && save.settings.haptics) haptics.tick();
+}
+
+async function setReminders(on: boolean): Promise<void> {
+  save.notify.asked = true;
+  if (on) {
+    const granted = await requestNotificationPermission();
+    save.notify.enabled = granted;
+    if (!granted) toast('Notifications are off for Kite Rush in your phone settings.');
+    else toast('Daily reminder is on');
+    void scheduleReminders(save, playedToday(save, today()));
+  } else {
+    save.notify.enabled = false;
+    void cancelReminders();
+  }
+  void persist();
+  renderSettings();
 }
 
 // ---------- Developer menu (test builds only) ----------
@@ -583,7 +979,29 @@ function renderDev(): void {
   $('#dev-coins').textContent = String(save.coins);
   $('#dev-hints').textContent = String(save.hints);
   $('#dev-undos').textContent = String(save.undos);
+  $('#dev-chests').textContent = String(save.chests.length);
   $('#dev-day').textContent = String(save.dayOffset);
+}
+
+// ---------- Back button ----------
+
+function goBack(): void {
+  if (overlay === 'tutorial') return closeTutorial();
+  if (overlay === 'chest') return chestNext();
+  if (overlay === 'pause' || overlay === 'gift' || overlay === 'calendar' || overlay === 'streak' || overlay === 'notify') {
+    if (overlay === 'gift') save.giftShown = true;
+    closeOverlays();
+    if (screen === 'map') showMap();
+    return;
+  }
+  if (overlay) return leaveGame();
+  if (screen === 'game') {
+    if (play && !play.ended) showOverlay('pause');
+    return;
+  }
+  if (screen === 'map') return void CapApp.exitApp();
+  if (screen === 'dev') return showScreen('settings');
+  showScreen('map');
 }
 
 // ---------- Wiring ----------
@@ -591,18 +1009,45 @@ function renderDev(): void {
 function wire(): void {
   const on = (id: string, fn: () => void) =>
     $(id).addEventListener('click', () => {
-      if (!id.startsWith('#tool')) audio.click();
+      if (!id.startsWith('#tool') && id !== '#chest-box') audio.click();
       fn();
     });
 
   on('#map-play', () => startLevel(playableLevel()));
   on('#map-settings', () => showScreen('settings'));
   on('#map-version', onVersionTap);
-  on('#settings-back', () => showScreen('map'));
+  on('#map-streak', () => {
+    const t = today();
+    const n = visibleStreak(save, t);
+    const next = STREAK_MILESTONES.find((m) => m > n);
+    toast(
+      playedToday(save, t)
+        ? `${n}-day streak! Come back tomorrow to keep it burning.`
+        : n > 0
+          ? `Finish 1 level today to keep your ${n}-day streak!`
+          : `Finish 1 level a day to grow your streak flame${next ? ` (first goal: ${next} days)` : ''}.`,
+    );
+  });
+  on('#map-calendar', openCalendar);
+  on('#map-daily', () => showScreen('daily'));
+  on('#map-chests', () => {
+    if (save.chests.length) openChests('map');
+    else toast('No chests right now. Every 5 levels gives a chest!');
+  });
+  on('#map-album', () => showScreen('album'));
+  on('#map-shop', () => showScreen('shop'));
+  on('#map-profile', () => showScreen('profile'));
+  document.querySelectorAll<HTMLElement>('[data-back]').forEach((b) =>
+    b.addEventListener('click', () => {
+      audio.click();
+      showScreen(screen === 'dev' ? 'settings' : 'map');
+    }),
+  );
   on('#settings-version', onVersionTap);
   on('#set-sound', () => toggleSetting('sound'));
   on('#set-music', () => toggleSetting('music'));
   on('#set-haptics', () => toggleSetting('haptics'));
+  on('#set-notify', () => void setReminders(!save.notify.enabled));
 
   on('#game-pause', () => {
     if (play && !play.ended) showOverlay('pause');
@@ -610,21 +1055,58 @@ function wire(): void {
   on('#tool-hint', useHint);
   on('#tool-undo', useUndo);
   on('#pause-resume', closeOverlays);
-  on('#pause-restart', () => play && startLevel(play.level));
+  on('#pause-restart', retry);
   on('#pause-map', () => showScreen('map'));
-  on('#complete-next', () => play && startLevel(Math.min(play.level + 1, MAX_LEVEL)));
+  on('#complete-next', () => {
+    if (!play) return;
+    if (play.mode === 'daily') showScreen('daily');
+    else startLevel(Math.min(play.level + 1, MAX_LEVEL));
+  });
   on('#complete-map', () => showScreen('map'));
+  on('#complete-chest', () => openChests('complete'));
   on('#failed-heart', buyExtraHeart);
-  on('#failed-retry', () => play && startLevel(play.level));
-  on('#failed-map', () => showScreen('map'));
+  on('#failed-retry', retry);
+  on('#failed-map', leaveGame);
   on('#gift-ok', () => {
     save.giftShown = true;
     void persist();
     closeOverlays();
     showMap();
   });
+  on('#tut-ok', closeTutorial);
+  on('#chest-box', () => void tapChest());
+  on('#chest-next', chestNext);
+  on('#cal-claim', claimToday);
+  on('#cal-close', () => {
+    closeOverlays();
+    if (screen === 'map') showMap();
+  });
+  on('#streak-save', () => {
+    if (save.coins < STREAK_SAVER_COST) return toast(`You need ${STREAK_SAVER_COST} coins.`);
+    save.coins -= STREAK_SAVER_COST;
+    useStreakSaver(save, today());
+    void persist();
+    toast('Your streak is safe. Play a level today to keep it going!');
+    closeOverlays();
+    showMap();
+  });
+  on('#streak-fresh', () => {
+    resetBrokenStreak(save, today());
+    void persist();
+    closeOverlays();
+    showMap();
+  });
+  on('#notify-yes', () => {
+    closeOverlays();
+    void setReminders(true).then(() => screen === 'map' && showMap());
+  });
+  on('#notify-no', () => {
+    save.notify.asked = true;
+    void persist();
+    closeOverlays();
+    showMap();
+  });
 
-  on('#dev-back', () => showScreen('map'));
   const step = (d: number) => () => {
     devLevel += d;
     renderDev();
@@ -640,8 +1122,10 @@ function wire(): void {
   on('#dev-unlock', () => {
     save.unlockedLevel = Math.max(save.unlockedLevel, devLevel);
     save.currentLevel = devLevel;
+    grantCityChests(save);
     void persist();
     toast(`Levels up to ${devLevel} unlocked`);
+    renderDev();
   });
   on('#dev-add-coins', () => {
     save.coins += 500;
@@ -654,20 +1138,30 @@ function wire(): void {
     void persist();
     renderDev();
   });
+  on('#dev-add-chests', () => {
+    save.chests.push('level', 'star', 'epic');
+    void persist();
+    renderDev();
+  });
   on('#dev-new-day', () => {
     save.dayOffset++;
     void persist();
     renderDev();
     toast('Pretending a new day started');
   });
+  on('#dev-tutorials', () => {
+    save.tutorials = [];
+    void persist();
+    toast('Tutorials will show again');
+  });
   on('#dev-reset', async () => {
     if (!window.confirm('Reset ALL progress? This cannot be undone.')) return;
     await resetSave();
     applySettings();
+    applyLook();
     play = null;
     toast('Progress reset');
     showScreen('map');
-    showOverlay('gift');
   });
 
   canvas.addEventListener('pointerdown', (e) => onTap(e.clientX, e.clientY));
@@ -682,32 +1176,31 @@ function wire(): void {
   });
 
   if (Capacitor.isNativePlatform()) {
-    void CapApp.addListener('backButton', () => {
-      if (overlay === 'pause' || overlay === 'gift') return closeOverlays();
-      if (overlay) return showScreen('map');
-      if (screen === 'game') {
-        if (play && !play.ended) showOverlay('pause');
-        return;
-      }
-      if (screen === 'map') return void CapApp.exitApp();
-      showScreen('map');
-    });
+    void CapApp.addListener('backButton', goBack);
     // Pause the game and the music when the app goes to the background.
     void CapApp.addListener('pause', () => {
       audio.suspend();
       if (screen === 'game' && play && !play.ended && !overlay) showOverlay('pause');
     });
-    void CapApp.addListener('resume', () => audio.resume());
+    void CapApp.addListener('resume', () => {
+      audio.resume();
+      // A new day may have started while the app was in the background.
+      if (screen === 'map' && !overlay) showMap();
+    });
   }
 }
 
 async function boot(): Promise<void> {
   await loadSave();
   applySettings();
+  grantCityChests(save);
   buildDom();
   wire();
+  applyLook();
   showScreen('map');
-  if (!save.giftShown) showOverlay('gift');
+  void scheduleReminders(save, playedToday(save, today()));
+  // Lets automated browser checks find a kite that can fly (test builds only).
+  if (IS_TEST_BUILD) (window as unknown as Record<string, unknown>).kiteDebug = { play: () => play, renderer };
 }
 
 void boot();

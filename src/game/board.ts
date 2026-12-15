@@ -1,19 +1,47 @@
 // Pure game rules for the kite board. No drawing here, so it can be tested.
+//
+// Mechanics:
+// - Basic kite: flies in its direction if every cell to the edge is empty.
+// - Long kite: takes 2–3 cells in a line (body behind the head). The way ahead must be clear.
+// - Tied kites: two kites joined by a string. They fly together; both ways must be clear.
+// - Locked kite: has a padlock that opens only after the kite carrying the matching key has flown.
+// - Wind tile: an empty cell with wind. A kite flying over it turns to follow the wind
+//   (only when the wind blows across its path; wind along its path changes nothing).
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export interface Kite {
   id: number;
+  /** Head cell. */
   r: number;
   c: number;
   dir: Dir;
+  /** Number of cells the kite covers (1–3). The body trails behind the head. */
+  len: number;
   /** Index into the kite colour palette. */
   color: number;
+  /** Id of the kite this one is tied to, or null. */
+  tie: number | null;
+  /** Key colour needed to open this kite's padlock, or null. */
+  lock: number | null;
+  /** Key colour this kite carries, or null. */
+  key: number | null;
 }
 
+/** A level as stored in JSON (handcrafted) or produced by the generator. Coordinates are [row, col]. */
 export interface LevelData {
-  /** Rows of the board, top to bottom. '.' = empty, '^' 'v' '<' '>' = kite pointing that way. */
+  /** Rows top to bottom. '.' empty, '^' 'v' '<' '>' kite heads, '+' body cell of a long kite. */
   grid: string[];
+  /** Long kites: head row, head col, length (2–3). */
+  long?: [number, number, number][];
+  /** Tied pairs: head row/col of the first kite, head row/col of the second. */
+  ties?: [number, number, number, number][];
+  /** Locked kites: head row, head col, key colour. */
+  locks?: [number, number, number][];
+  /** Key carriers: head row, head col, key colour. */
+  keys?: [number, number, number][];
+  /** Wind tiles: row, col, direction character. */
+  wind?: [number, number, string][];
 }
 
 export const DIR_STEP: Record<Dir, { dr: number; dc: number }> = {
@@ -23,73 +51,193 @@ export const DIR_STEP: Record<Dir, { dr: number; dc: number }> = {
   right: { dr: 0, dc: 1 },
 };
 
-const CHAR_DIR: Record<string, Dir> = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
+export const CHAR_DIR: Record<string, Dir> = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
+export const DIR_CHAR: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
+
+export function isPerpendicular(a: Dir, b: Dir): boolean {
+  return (a === 'up' || a === 'down') !== (b === 'up' || b === 'down');
+}
+
+export interface FlightPath {
+  /** Cells the head passes through, in order, until it leaves the board. */
+  cells: { r: number; c: number }[];
+  /** Points where wind turns the kite: the cell and the new direction. */
+  turns: { r: number; c: number; dir: Dir }[];
+  /** Direction when leaving the board. */
+  exitDir: Dir;
+  /** True if wind would send the kite round in circles forever (never allowed in real levels). */
+  loop: boolean;
+}
+
+export interface BlockInfo {
+  /** The kite in the way (or the key kite for a padlock). Null for a wind loop. */
+  kite: Kite | null;
+  reason: 'path' | 'lock' | 'loop';
+}
 
 export class Board {
   readonly rows: number;
   readonly cols: number;
-  /** cells[r][c] = kite id or -1 when empty. */
-  private cells: number[][];
+  /** cells[r * cols + c] = kite id or -1 when empty. */
+  private cells: number[];
+  /** wind[r * cols + c] = wind direction or null. */
+  readonly wind: (Dir | null)[];
   readonly kites = new Map<number, Kite>();
 
   constructor(rows: number, cols: number) {
     this.rows = rows;
     this.cols = cols;
-    this.cells = Array.from({ length: rows }, () => new Array<number>(cols).fill(-1));
+    this.cells = new Array<number>(rows * cols).fill(-1);
+    this.wind = new Array<Dir | null>(rows * cols).fill(null);
   }
 
   static fromLevel(level: LevelData): Board {
     const rows = level.grid.length;
     const cols = level.grid[0]?.length ?? 0;
     const board = new Board(rows, cols);
-    let id = 0;
+    const lengths = new Map<string, number>();
+    for (const [r, c, len] of level.long ?? []) lengths.set(`${r},${c}`, len);
+    for (const [r, c, ch] of level.wind ?? []) {
+      const dir = CHAR_DIR[ch];
+      if (!dir) throw new Error(`Bad wind '${ch}' at ${r},${c}`);
+      board.wind[r * cols + c] = dir;
+    }
+    // First collect every '+' body cell, then let each long kite claim its own.
+    const bodyCells = new Set<string>();
     level.grid.forEach((line, r) => {
       if (line.length !== cols) throw new Error(`Row ${r} has length ${line.length}, expected ${cols}`);
+      [...line].forEach((ch, c) => ch === '+' && bodyCells.add(`${r},${c}`));
+    });
+    let id = 0;
+    level.grid.forEach((line, r) => {
       [...line].forEach((ch, c) => {
-        if (ch === '.') return;
+        if (ch === '.' || ch === '+') return;
         const dir = CHAR_DIR[ch];
         if (!dir) throw new Error(`Unknown cell '${ch}' at ${r},${c}`);
+        const len = lengths.get(`${r},${c}`) ?? 1;
         // Colour is picked from position so it stays the same every time the level is played.
-        board.add({ id: id++, r, c, dir, color: (r * 7 + c * 3 + id) % 6 });
+        const kite: Kite = { id, r, c, dir, len, color: (r * 7 + c * 3 + id) % 6, tie: null, lock: null, key: null };
+        id++;
+        for (const cell of board.kiteCells(kite).slice(1)) {
+          const key = `${cell.r},${cell.c}`;
+          if (!bodyCells.delete(key)) throw new Error(`Long kite at ${r},${c} needs a '+' body cell at ${key}`);
+        }
+        board.add(kite);
       });
     });
+    if (bodyCells.size > 0) throw new Error(`Body cells without a long kite: ${[...bodyCells].join(' ')}`);
+
+    const head = (r: number, c: number): Kite => {
+      const k = board.at(r, c);
+      if (!k || k.r !== r || k.c !== c) throw new Error(`No kite head at ${r},${c}`);
+      return k;
+    };
+    for (const [r1, c1, r2, c2] of level.ties ?? []) {
+      const a = head(r1, c1);
+      const b = head(r2, c2);
+      a.tie = b.id;
+      b.tie = a.id;
+    }
+    for (const [r, c, colour] of level.locks ?? []) head(r, c).lock = colour;
+    for (const [r, c, colour] of level.keys ?? []) head(r, c).key = colour;
     return board;
   }
 
   clone(): Board {
     const b = new Board(this.rows, this.cols);
+    for (let i = 0; i < this.wind.length; i++) b.wind[i] = this.wind[i];
     for (const k of this.kites.values()) b.add({ ...k });
     return b;
   }
 
+  inside(r: number, c: number): boolean {
+    return r >= 0 && c >= 0 && r < this.rows && c < this.cols;
+  }
+
+  /** Head first, then the body cells behind it. */
+  kiteCells(k: Pick<Kite, 'r' | 'c' | 'dir' | 'len'>): { r: number; c: number }[] {
+    const { dr, dc } = DIR_STEP[k.dir];
+    const out: { r: number; c: number }[] = [];
+    for (let i = 0; i < k.len; i++) out.push({ r: k.r - dr * i, c: k.c - dc * i });
+    return out;
+  }
+
   add(kite: Kite): void {
     this.kites.set(kite.id, kite);
-    this.cells[kite.r][kite.c] = kite.id;
+    for (const { r, c } of this.kiteCells(kite)) this.cells[r * this.cols + c] = kite.id;
   }
 
   remove(id: number): void {
     const k = this.kites.get(id);
     if (!k) return;
-    this.cells[k.r][k.c] = -1;
+    for (const { r, c } of this.kiteCells(k)) this.cells[r * this.cols + c] = -1;
     this.kites.delete(id);
   }
 
   at(r: number, c: number): Kite | undefined {
-    if (r < 0 || c < 0 || r >= this.rows || c >= this.cols) return undefined;
-    const id = this.cells[r][c];
+    if (!this.inside(r, c)) return undefined;
+    const id = this.cells[r * this.cols + c];
     return id >= 0 ? this.kites.get(id) : undefined;
   }
 
-  /** The first kite standing in the flight path of `kite`, or null if the way to the edge is clear. */
-  blockerOf(kite: Kite): Kite | null {
-    const { dr, dc } = DIR_STEP[kite.dir];
-    let r = kite.r + dr;
-    let c = kite.c + dc;
-    while (r >= 0 && c >= 0 && r < this.rows && c < this.cols) {
-      const other = this.at(r, c);
-      if (other) return other;
-      r += dr;
-      c += dc;
+  windAt(r: number, c: number): Dir | null {
+    return this.inside(r, c) ? this.wind[r * this.cols + c] : null;
+  }
+
+  /** The kite plus its tied partner (if any): they always fly together. */
+  group(k: Kite): Kite[] {
+    if (k.tie === null) return [k];
+    const p = this.kites.get(k.tie);
+    return p ? [k, p] : [k];
+  }
+
+  /** Where the kite's head travels when released (wind included), ignoring other kites. */
+  flightPath(k: Pick<Kite, 'r' | 'c' | 'dir'>): FlightPath {
+    let dir = k.dir;
+    let r = k.r;
+    let c = k.c;
+    const cells: { r: number; c: number }[] = [];
+    const turns: { r: number; c: number; dir: Dir }[] = [];
+    const seen = new Set<number>();
+    for (;;) {
+      r += DIR_STEP[dir].dr;
+      c += DIR_STEP[dir].dc;
+      if (!this.inside(r, c)) return { cells, turns, exitDir: dir, loop: false };
+      cells.push({ r, c });
+      const w = this.wind[r * this.cols + c];
+      if (w && isPerpendicular(w, dir)) {
+        dir = w;
+        turns.push({ r, c, dir });
+      }
+      const state = (r * this.cols + c) * 4 + ['up', 'down', 'left', 'right'].indexOf(dir);
+      if (seen.has(state)) return { cells, turns, exitDir: dir, loop: true };
+      seen.add(state);
+    }
+  }
+
+  /** The kite carrying a key of this colour that is still on the board, if any. */
+  keyHolder(colour: number): Kite | undefined {
+    for (const k of this.kites.values()) if (k.key === colour) return k;
+    return undefined;
+  }
+
+  /** Why this kite cannot fly right now, or null if it (and its tied partner) can fly. */
+  blockerOf(kite: Kite): BlockInfo | null {
+    const group = this.group(kite);
+    const ids = new Set(group.map((g) => g.id));
+    for (const m of group) {
+      if (m.lock !== null) {
+        const holder = this.keyHolder(m.lock);
+        if (holder && !ids.has(holder.id)) return { kite: holder, reason: 'lock' };
+      }
+    }
+    for (const m of group) {
+      const path = this.flightPath(m);
+      if (path.loop) return { kite: null, reason: 'loop' };
+      for (const { r, c } of path.cells) {
+        const id = this.cells[r * this.cols + c];
+        if (id >= 0 && !ids.has(id)) return { kite: this.kites.get(id)!, reason: 'path' };
+      }
     }
     return null;
   }
@@ -102,6 +250,13 @@ export class Board {
     return [...this.kites.values()].filter((k) => this.canFly(k));
   }
 
+  /** Remove a kite and its tied partner. Returns the removed kites. */
+  release(kite: Kite): Kite[] {
+    const group = this.group(kite);
+    for (const g of group) this.remove(g.id);
+    return group;
+  }
+
   get isEmpty(): boolean {
     return this.kites.size === 0;
   }
@@ -112,22 +267,22 @@ export interface SolveReport {
   kites: number;
   /** How many "waves" are needed if every free kite is released at once each wave. */
   depth: number;
-  /** Number of free kites at each step when releasing one kite at a time (lowest id first). */
+  /** Number of free kites at each step when releasing one group at a time (lowest id first). */
   freeAtEachStep: number[];
 }
 
 /**
- * Check a board can be fully cleared. Releasing a kite only ever opens paths
- * (never closes them), so greedily releasing any free kite is enough.
+ * Check a board can be fully cleared. Releasing kites only ever opens paths and
+ * padlocks (never closes them), so greedily releasing any free kite is enough.
  */
 export function analyse(board: Board): SolveReport {
   const kites = board.kites.size;
-  let wave = board.clone();
+  const wave = board.clone();
   let depth = 0;
   while (!wave.isEmpty) {
     const free = wave.freeKites();
     if (free.length === 0) break;
-    free.forEach((k) => wave.remove(k.id));
+    free.forEach((k) => wave.kites.has(k.id) && wave.release(k));
     depth++;
   }
   const solvable = wave.isEmpty;
@@ -138,7 +293,7 @@ export function analyse(board: Board): SolveReport {
     const free = step.freeKites();
     if (free.length === 0) break;
     freeAtEachStep.push(free.length);
-    step.remove(free[0].id);
+    step.release(free[0]);
   }
   return { solvable, kites, depth, freeAtEachStep };
 }

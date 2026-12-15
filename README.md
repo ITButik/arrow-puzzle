@@ -15,21 +15,33 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
-### What to try in the current build (Phase 2)
-- **Welcome gift** on first start: 200 coins, 3 hints, 3 undos.
-- **City map**: scroll the journey. Jaipur (levels 1–20) and Ahmedabad (21–40) each have their own skyline, colours and music. After that the journey continues under "Open Skies".
-- **Stars**: 3 = no mistakes, 2 = one mistake, 1 = completed. Shown on the map and on the level-complete screen.
-- **Combo**: release kites quickly one after another (under about 1.2 seconds apart) to see "Whoosh x3!" and earn bonus coins.
-- **Coins**: earned for each level (more for 3 stars, combos and hard levels with a flame icon).
-- **Hint** (bulb): the kite that can safely fly glows yellow. Uses a free hint, or 60 coins.
-- **Undo**: brings back the last kite, or gives back the heart if your last tap was a mistake. Uses a free undo, or 40 coins.
-- **Extra heart** (80 coins) on the "Out of hearts" screen. Retry is always free.
-- **Sounds, music and vibration**: each can be turned on or off in Settings.
-- **Endless levels**: levels 1–30 are handcrafted; from level 31 they are generated (same for everyone), with a harder flame level every 10 levels followed by 2 easier ones.
+### What to try in the current build (Phase 3)
+Everything from Phase 2 (stars, combos, coins, hint, undo, sounds, city map) is still there. New:
+- **Daily rewards** (calendar button on the map): a reward every day for 7 days; day 7 is an Epic kite chest.
+  Missing a day never resets it.
+- **Streak flame** (top left of the map): finish at least 1 level a day to grow it. Milestones at 3, 7, 14, 30,
+  60 and 100 days give a chest. If you miss one day, you can keep your streak once a week for 100 coins.
+- **Chests**: a level chest every 5 new levels (the bar above the Play button), a star chest every 30 stars,
+  and a big city chest when you finish a city. Tap the chest to open it and see the kites inside.
+- **Kite album**: 60 kites in 10 sets. Duplicates turn into coins. After 10 chests without an Epic kite,
+  the next chest always has one (the album shows the count). A complete set gives 500 coins and a new kite skin.
+- **Shop**: kite skins and sky themes, for coins only. They only change how the game looks.
+- **Daily challenge** (unlocks at level 13): one special puzzle a day, the same for everyone. Finish 20 in a month
+  to win that month's trophy kite. The calendar shows your stars for each day.
+- **Profile**: your stats, the trophy calendar and 35 achievements (each gives coins once).
+- **New kite types**, each with a short animated tutorial the first time:
+  - Level 12: **long kites** (2–3 cells; the whole kite needs a clear path)
+  - Level 25: **tied kites** (fly together; both paths must be clear)
+  - Level 40: **locked kites** (open only after the kite with the matching key has flown)
+  - Level 60: **wind tiles** (a kite crossing one turns in the wind's direction)
+- **Daily reminder**: after a few levels the game asks if you'd like one reminder a day (early evening,
+  never at night). Turn it on or off in Settings.
+- Note: generated levels (31 and up) changed in this build, because the generator now uses the new kite types.
 
 ### Developer menu (test builds only)
 Go to **Settings** and tap the **Version** line **7 times**. You can jump to any level,
-unlock levels, add coins, hints and undos, pretend a new day started, and reset all progress.
+unlock levels, add coins, hints, undos and chests, pretend a new day started (to test daily rewards,
+streak and the daily challenge), show the kite tutorials again, and reset all progress.
 
 ## For developers
 - Stack: TypeScript + Vite + Canvas 2D, packaged with Capacitor for Android.

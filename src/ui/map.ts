@@ -15,7 +15,7 @@ export interface MapCallbacks {
 }
 
 function nodeX(i: number): number {
-  return 50 + 30 * Math.sin(i * 0.85);
+  return 50 + 24 * Math.sin(i * 0.85);
 }
 
 function drawSkylineCanvas(canvas: HTMLCanvasElement, city: City): void {

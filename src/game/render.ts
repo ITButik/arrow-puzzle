@@ -1,18 +1,9 @@
 // Canvas drawing for the sky, the rooftop board and the kites.
 import type { Board, Dir, Kite } from './board';
 import { DIR_STEP } from './board';
-import type { City } from '../cities';
-
-export const KITE_COLORS: [string, string][] = [
-  ['#ff4f6d', '#c9244a'], // rose
-  ['#ffb020', '#e07800'], // marigold
-  ['#2ec4b6', '#138a7f'], // teal
-  ['#7b61ff', '#4b34c9'], // violet
-  ['#3fa9f5', '#1767b8'], // sky blue
-  ['#7ed957', '#3f9a25'], // leaf green
-];
-
-const DIR_ANGLE: Record<Dir, number> = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
+import type { City, CityTheme } from '../cities';
+import { KEY_COLORS, SKINS, type KiteDesign, type Skin, type SkyTheme } from '../meta/catalog';
+import { DIR_ANGLE, drawKite, drawWindTile, roundRect } from './kiteArt';
 
 export interface Layout {
   cell: number;
@@ -22,6 +13,10 @@ export interface Layout {
 
 interface Flyer {
   kite: Kite;
+  /** Polyline the kite follows (wind turns included), ending off-screen. */
+  points: { x: number; y: number }[];
+  angles: number[];
+  seg: number;
   x: number;
   y: number;
   t: number;
@@ -56,6 +51,18 @@ interface Cloud {
   v: number;
 }
 
+const DEFAULT_THEME: CityTheme = {
+  skyTop: '#3b7bd8',
+  skyMid: '#8fc9f2',
+  skyBottom: '#ffd9a8',
+  skyline: '#d99a80',
+  skylineDark: '#b97a62',
+  roofSlab: '#f0d6bb',
+  roofA: '#fbe9d3',
+  roofB: '#f6dcbd',
+  accent: '#ff6b3d',
+};
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -68,18 +75,21 @@ export class Renderer {
 
   private flyers: Flyer[] = [];
   private particles: Particle[] = [];
-  private clouds: Cloud[] = [];
   private rockets: Rocket[] = [];
+  private clouds: Cloud[] = [];
   private shakes = new Map<number, number>(); // kite id -> time left
   private flashes = new Map<number, number>(); // kite id -> time left
   private pops = new Map<number, number>(); // kite id -> time since it came back (undo)
   /** Kite the hint is pointing at. */
   hintId: number | null = null;
   private city: City | null = null;
+  private skin: Skin = SKINS[0];
+  private sky: SkyTheme | null = null;
   /** Pre-drawn background (sky + sun + skyline): drawn once, copied every frame. */
   private bgCache: HTMLCanvasElement | null = null;
-  /** Pre-drawn rooftop tiles for the current board. */
+  /** Pre-drawn rooftop tiles (and wind tiles) for the current board. */
   private roofCache: HTMLCanvasElement | null = null;
+  private roofBoard: Board | null = null;
   private roofKey = '';
   onFirework: (() => void) | null = null;
   time = 0;
@@ -114,6 +124,14 @@ export class Renderer {
     this.roofCache = null;
   }
 
+  setLook(skin: Skin, sky: SkyTheme): void {
+    if (this.skin !== skin) this.skin = skin;
+    if (this.sky !== sky) {
+      this.sky = sky;
+      this.bgCache = null;
+    }
+  }
+
   fitBoard(board: Board): void {
     const pad = 18;
     const availW = this.width - pad * 2;
@@ -132,12 +150,24 @@ export class Renderer {
     return { x: x0 + (c + 0.5) * cell, y: y0 + (r + 0.5) * cell };
   }
 
+  /** Centre of the whole kite (long kites are centred between head and tail). */
+  kiteCenter(k: Kite): { x: number; y: number } {
+    const { dr, dc } = DIR_STEP[k.dir];
+    const back = (k.len - 1) / 2;
+    return this.cellCenter(k.r - dr * back, k.c - dc * back);
+  }
+
   cellAt(x: number, y: number, board: Board): { r: number; c: number } | null {
     const { cell, x0, y0 } = this.layout;
     const c = Math.floor((x - x0) / cell);
     const r = Math.floor((y - y0) / cell);
     if (r < 0 || c < 0 || r >= board.rows || c >= board.cols) return null;
     return { r, c };
+  }
+
+  design(k: Kite): KiteDesign {
+    const p = this.skin.palette;
+    return p[k.color % p.length];
   }
 
   reset(): void {
@@ -154,19 +184,43 @@ export class Renderer {
   popIn(kite: Kite): void {
     this.flyers = this.flyers.filter((f) => f.kite.id !== kite.id);
     this.pops.set(kite.id, 0);
-    const { x, y } = this.cellCenter(kite.r, kite.c);
+    const { x, y } = this.kiteCenter(kite);
     this.burst(x, y, '#ffffff', 10, 90);
   }
 
-  launch(kite: Kite, combo = 0): void {
-    const { x, y } = this.cellCenter(kite.r, kite.c);
-    this.flyers.push({ kite, x, y, t: 0, speed: 260 + combo * 40, trail: [], wobble: Math.random() * Math.PI * 2 });
-    this.burst(x, y, KITE_COLORS[kite.color][0], 8);
+  /** Release kites: each follows its flight path (wind turns included) off the board. */
+  launch(kites: Kite[], board: Board, combo = 0): void {
+    const far = Math.max(this.width, this.height) + this.layout.cell * 4;
+    for (const kite of kites) {
+      const path = board.flightPath(kite);
+      const start = this.kiteCenter(kite);
+      const points = [start];
+      const angles: number[] = [];
+      let dir: Dir = kite.dir;
+      for (const t of path.turns) {
+        points.push(this.cellCenter(t.r, t.c));
+        angles.push(DIR_ANGLE[dir]);
+        dir = t.dir;
+      }
+      const last = points[points.length - 1];
+      points.push({ x: last.x + DIR_STEP[path.exitDir].dc * far, y: last.y + DIR_STEP[path.exitDir].dr * far });
+      angles.push(DIR_ANGLE[path.exitDir]);
+      this.flyers.push({ kite, points, angles, seg: 0, x: start.x, y: start.y, t: 0, speed: 260 + combo * 40, trail: [], wobble: Math.random() * Math.PI * 2 });
+      this.burst(start.x, start.y, this.design(kite).light, 8);
+    }
   }
 
-  bump(kite: Kite, blocker: Kite): void {
-    this.shakes.set(kite.id, 0.45);
-    this.flashes.set(blocker.id, 0.7);
+  /** The kite(s) bump because something is in the way; the blocker flashes. */
+  bump(kites: Kite[], blocker: Kite | null): void {
+    for (const k of kites) this.shakes.set(k.id, 0.45);
+    if (blocker) this.flashes.set(blocker.id, 0.7);
+  }
+
+  /** A padlock opened. */
+  unlock(kite: Kite): void {
+    const { x, y } = this.kiteCenter(kite);
+    this.burst(x, y, KEY_COLORS[kite.lock ?? 0], 14, 140);
+    this.burst(x, y, '#ffffff', 6, 80);
   }
 
   get busy(): boolean {
@@ -183,17 +237,15 @@ export class Renderer {
 
   /** Fireworks rising from the city skyline. */
   celebrate(count = 7): void {
-    const colors = KITE_COLORS.map((c) => c[0]).concat(['#ffffff', '#ffe066']);
+    const colors = this.skin.palette.map((c) => c.light).concat(['#ffffff', '#ffe066']);
     for (let i = 0; i < count; i++) {
       this.rockets.push({
         x: this.width * (0.12 + Math.random() * 0.76),
-        y: this.height + 10,
+        y: this.height + 10 + i * 70,
         vy: -(this.height * (0.9 + Math.random() * 0.35)),
         burstAt: this.height * (0.12 + Math.random() * 0.35),
         color: colors[(i + Math.floor(Math.random() * colors.length)) % colors.length],
       });
-      // Stagger launches
-      this.rockets[this.rockets.length - 1].y += i * 70;
     }
   }
 
@@ -203,18 +255,17 @@ export class Renderer {
       cl.x += cl.v * dt;
       if (cl.x > 1.3) cl.x = -0.3;
     }
-    for (const [id, t] of this.shakes) {
-      if (t - dt <= 0) this.shakes.delete(id);
-      else this.shakes.set(id, t - dt);
-    }
-    for (const [id, t] of this.flashes) {
-      if (t - dt <= 0) this.flashes.delete(id);
-      else this.flashes.set(id, t - dt);
-    }
-    for (const [id, t] of this.pops) {
-      if (t + dt >= 0.35) this.pops.delete(id);
-      else this.pops.set(id, t + dt);
-    }
+    const tick = (m: Map<number, number>, down: boolean, limit = 0) => {
+      for (const [id, t] of m) {
+        const nt = down ? t - dt : t + dt;
+        if (down ? nt <= 0 : nt >= limit) m.delete(id);
+        else m.set(id, nt);
+      }
+    };
+    tick(this.shakes, true);
+    tick(this.flashes, true);
+    tick(this.pops, false, 0.35);
+
     this.rockets = this.rockets.filter((r) => {
       r.y += r.vy * dt;
       if (r.y > this.height) return true; // still waiting to launch
@@ -227,17 +278,34 @@ export class Renderer {
       if (Math.random() < 0.6) this.particles.push({ x: r.x, y: r.y + 6, vx: (Math.random() - 0.5) * 20, vy: 30, life: 0, max: 0.4, color: '#ffe9b0', size: 1.6 });
       return true;
     });
-    const margin = this.layout.cell * 2;
+
     this.flyers = this.flyers.filter((f) => {
       f.t += dt;
       f.speed += 900 * dt;
-      const { dr, dc } = DIR_STEP[f.kite.dir];
-      f.x += dc * f.speed * dt;
-      f.y += dr * f.speed * dt;
+      let move = f.speed * dt;
+      while (move > 0 && f.seg < f.points.length - 1) {
+        const target = f.points[f.seg + 1];
+        const dx = target.x - f.x;
+        const dy = target.y - f.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= move) {
+          f.x = target.x;
+          f.y = target.y;
+          move -= dist;
+          f.seg++;
+        } else {
+          f.x += (dx / dist) * move;
+          f.y += (dy / dist) * move;
+          move = 0;
+        }
+      }
       f.trail.push({ x: f.x, y: f.y });
       if (f.trail.length > 14) f.trail.shift();
-      return f.x > -margin && f.y > -margin && f.x < this.width + margin && f.y < this.height + margin && f.t < 3;
+      const m = this.layout.cell * 3;
+      const off = f.x < -m || f.y < -m || f.x > this.width + m || f.y > this.height + m;
+      return !off && f.seg < f.points.length - 1 && f.t < 4;
     });
+
     this.particles = this.particles.filter((p) => {
       p.life += dt;
       p.x += p.vx * dt;
@@ -257,9 +325,10 @@ export class Renderer {
     this.drawClouds();
     if (board) {
       const key = `${board.rows}x${board.cols}@${this.layout.cell},${this.layout.x0},${this.layout.y0}`;
-      if (!this.roofCache || key !== this.roofKey) {
+      if (!this.roofCache || key !== this.roofKey || this.roofBoard !== board) {
         this.roofCache = this.renderRoof(board);
         this.roofKey = key;
+        this.roofBoard = board;
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(this.roofCache, 0, 0);
@@ -269,7 +338,10 @@ export class Renderer {
         if (hk) this.drawHintGlow(hk);
         else this.hintId = null;
       }
-      for (const k of board.kites.values()) this.drawBoardKite(k);
+      this.drawTies(board);
+      const keysOnBoard = new Set<number>();
+      for (const k of board.kites.values()) if (k.key !== null) keysOnBoard.add(k.key);
+      for (const k of board.kites.values()) this.drawBoardKite(k, k.lock !== null && keysOnBoard.has(k.lock));
     }
     for (const r of this.rockets) {
       if (r.y > this.height) continue;
@@ -289,20 +361,11 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private theme() {
-    return (
-      this.city?.theme ?? {
-        skyTop: '#3b7bd8',
-        skyMid: '#8fc9f2',
-        skyBottom: '#ffd9a8',
-        skyline: '#d99a80',
-        skylineDark: '#b97a62',
-        roofSlab: '#f0d6bb',
-        roofA: '#fbe9d3',
-        roofB: '#f6dcbd',
-        accent: '#ff6b3d',
-      }
-    );
+  private theme(): CityTheme {
+    const base = this.city?.theme ?? DEFAULT_THEME;
+    if (!this.sky?.colors) return base;
+    const [skyTop, skyMid, skyBottom] = this.sky.colors;
+    return { ...base, skyTop, skyMid, skyBottom };
   }
 
   private makeLayer(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -323,15 +386,30 @@ export class Renderer {
     g.addColorStop(1, t.skyBottom);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, this.width, this.height);
-    // Sun glow
-    ctx.fillStyle = 'rgba(255,240,200,0.3)';
-    ctx.beginPath();
-    ctx.arc(this.width * 0.82, this.height * 0.16, 60, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,248,220,0.9)';
-    ctx.beginPath();
-    ctx.arc(this.width * 0.82, this.height * 0.16, 30, 0, Math.PI * 2);
-    ctx.fill();
+    if (this.sky?.stars) {
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      for (let i = 0; i < 70; i++) {
+        const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const y = (Math.sin(i * 78.233) * 12345.6789) % 1;
+        ctx.beginPath();
+        ctx.arc(Math.abs(x) * this.width, Math.abs(y) * this.height * 0.6, 0.6 + (i % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Moon instead of sun
+      ctx.fillStyle = 'rgba(255,250,220,0.95)';
+      ctx.beginPath();
+      ctx.arc(this.width * 0.82, this.height * 0.14, 24, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(255,240,200,0.3)';
+      ctx.beginPath();
+      ctx.arc(this.width * 0.82, this.height * 0.16, 60, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,248,220,0.9)';
+      ctx.beginPath();
+      ctx.arc(this.width * 0.82, this.height * 0.16, 30, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // City skyline along the bottom
     const sh = Math.min(170, this.height * 0.2);
     ctx.save();
@@ -344,7 +422,7 @@ export class Renderer {
 
   private drawClouds(): void {
     const ctx = this.ctx;
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.fillStyle = this.sky?.stars ? 'rgba(200,210,255,0.18)' : 'rgba(255,255,255,0.72)';
     for (const cl of this.clouds) {
       const x = cl.x * this.width;
       const y = cl.y * this.height;
@@ -376,11 +454,17 @@ export class Renderer {
         ctx.fillStyle = (r + c) % 2 === 0 ? t.roofA : t.roofB;
         roundRect(ctx, x0 + c * cell + 2, y0 + r * cell + 2, cell - 4, cell - 4, Math.min(10, cell * 0.16));
         ctx.fill();
-        // Little peg the kite string is tied to
-        ctx.fillStyle = 'rgba(150,95,60,0.3)';
-        ctx.beginPath();
-        ctx.arc(x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell, Math.max(1.5, cell * 0.035), 0, Math.PI * 2);
-        ctx.fill();
+        const wind = board.windAt(r, c);
+        const { x, y } = this.cellCenter(r, c);
+        if (wind) {
+          drawWindTile(ctx, x, y, cell, wind);
+        } else {
+          // Little peg the kite string is tied to
+          ctx.fillStyle = 'rgba(150,95,60,0.3)';
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(1.5, cell * 0.035), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
     return canvas;
@@ -388,21 +472,58 @@ export class Renderer {
 
   private drawHintGlow(k: Kite): void {
     const ctx = this.ctx;
-    const { x, y } = this.cellCenter(k.r, k.c);
     const cell = this.layout.cell;
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+    const cells = [] as { x: number; y: number }[];
+    const { dr, dc } = DIR_STEP[k.dir];
+    for (let i = 0; i < k.len; i++) cells.push(this.cellCenter(k.r - dr * i, k.c - dc * i));
+    const xs = cells.map((p) => p.x);
+    const ys = cells.map((p) => p.y);
+    const x = Math.min(...xs) - cell / 2 + 1;
+    const y = Math.min(...ys) - cell / 2 + 1;
+    const w = Math.max(...xs) - Math.min(...xs) + cell - 2;
+    const h = Math.max(...ys) - Math.min(...ys) + cell - 2;
     ctx.fillStyle = `rgba(255,230,90,${0.35 + 0.35 * pulse})`;
-    roundRect(ctx, x - cell / 2 + 1, y - cell / 2 + 1, cell - 2, cell - 2, Math.min(12, cell * 0.2));
+    roundRect(ctx, x, y, w, h, Math.min(12, cell * 0.2));
     ctx.fill();
     ctx.strokeStyle = `rgba(255,200,0,${0.6 + 0.4 * pulse})`;
     ctx.lineWidth = 3;
     ctx.stroke();
   }
 
-  private drawBoardKite(k: Kite): void {
-    const { x, y } = this.cellCenter(k.r, k.c);
+  private drawTies(board: Board): void {
+    const ctx = this.ctx;
     const cell = this.layout.cell;
-    const flutter = Math.sin(this.time * 2.4 + k.id * 1.7) * 0.06;
+    ctx.lineCap = 'round';
+    for (const k of board.kites.values()) {
+      if (k.tie === null || k.tie < k.id) continue;
+      const p = board.kites.get(k.tie);
+      if (!p) continue;
+      const a = this.kiteCenter(k);
+      const b = this.kiteCenter(p);
+      const sag = cell * 0.35 + Math.sin(this.time * 2 + k.id) * cell * 0.05;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2 + sag;
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = Math.max(3, cell * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(mx, my, b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#c0392b';
+      ctx.lineWidth = Math.max(1.5, cell * 0.04);
+      ctx.stroke();
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.arc((a.x + 2 * mx + b.x) / 4, (a.y + 2 * my + b.y) / 4, Math.max(2.5, cell * 0.06), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawBoardKite(k: Kite, locked: boolean): void {
+    const { x, y } = this.kiteCenter(k);
+    const cell = this.layout.cell;
+    const flutter = Math.sin(this.time * 2.4 + k.id * 1.7) * (k.len > 1 ? 0.025 : 0.06);
     let ox = 0;
     let oy = 0;
     const shake = this.shakes.get(k.id);
@@ -418,27 +539,34 @@ export class Renderer {
     const pop = this.pops.get(k.id);
     const popScale = pop === undefined ? 1 : easeOutBack(pop / 0.35);
     const flash = this.flashes.get(k.id);
-    if (flash !== undefined) {
-      const on = Math.floor(flash * 10) % 2 === 0;
-      if (on) {
-        const ctx = this.ctx;
-        ctx.fillStyle = 'rgba(255,60,60,0.45)';
-        roundRect(ctx, x - cell / 2 + 3, y - cell / 2 + 3, cell - 6, cell - 6, Math.min(10, cell * 0.16));
-        ctx.fill();
-      }
+    if (flash !== undefined && Math.floor(flash * 10) % 2 === 0) {
+      const ctx = this.ctx;
+      ctx.fillStyle = 'rgba(255,60,60,0.45)';
+      const half = (cell * k.len) / 2;
+      const vertical = k.dir === 'up' || k.dir === 'down';
+      const hw = vertical ? cell / 2 : half;
+      const hh = vertical ? half : cell / 2;
+      roundRect(ctx, x - hw + 3, y - hh + 3, hw * 2 - 6, hh * 2 - 6, Math.min(10, cell * 0.16));
+      ctx.fill();
     }
-    this.drawKite(x + ox, y + oy, cell * 0.92 * popScale, k.dir, k.color, flutter, this.time + k.id);
+    const w = cell * 0.92 * popScale;
+    const l = (cell * k.len - cell * 0.08) * popScale;
+    drawKite(this.ctx, x + ox, y + oy, w, l, DIR_ANGLE[k.dir], this.design(k), flutter, this.time + k.id, {
+      chevron: true,
+      lock: locked ? KEY_COLORS[k.lock ?? 0] : null,
+      key: k.key !== null ? KEY_COLORS[k.key] : null,
+    });
   }
 
   private drawFlyer(f: Flyer): void {
     const ctx = this.ctx;
     const cell = this.layout.cell;
-    const { dr, dc } = DIR_STEP[f.kite.dir];
+    const angle = f.angles[Math.min(f.seg, f.angles.length - 1)];
     // Gentle curve sideways while flying
     const side = Math.sin(f.t * 7 + f.wobble) * cell * 0.15 * Math.min(1, f.t * 3);
-    const px = -dr * side;
-    const py = dc * side;
-    const color = KITE_COLORS[f.kite.color][0];
+    const px = Math.cos(angle) * side;
+    const py = Math.sin(angle) * side;
+    const color = this.design(f.kite).light;
     if (f.trail.length > 1) {
       ctx.lineCap = 'round';
       for (let i = 1; i < f.trail.length; i++) {
@@ -452,106 +580,10 @@ export class Renderer {
       }
     }
     const scale = 1 + Math.min(0.25, f.t * 0.6);
-    this.drawKite(f.x + px, f.y + py, cell * 0.92 * scale, f.kite.dir, f.kite.color, Math.sin(f.t * 12) * 0.12, f.t * 3);
+    const w = cell * 0.92 * scale;
+    const l = (cell * f.kite.len - cell * 0.08) * scale;
+    drawKite(ctx, f.x + px, f.y + py, w, l, angle, this.design(f.kite), Math.sin(f.t * 12) * 0.12, f.t * 3, { chevron: true });
   }
-
-  /** Draw a diamond kite centred at x,y pointing in `dir`. */
-  private drawKite(x: number, y: number, size: number, dir: Dir, color: number, tilt: number, phase: number): void {
-    const ctx = this.ctx;
-    const [light, dark] = KITE_COLORS[color];
-    const s = size;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(DIR_ANGLE[dir] + tilt);
-
-    // Tail ribbon with bows, trailing behind the kite
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = Math.max(1.2, s * 0.025);
-    ctx.beginPath();
-    const tailTop = s * 0.3;
-    ctx.moveTo(0, tailTop);
-    for (let i = 1; i <= 6; i++) {
-      const ty = tailTop + (i / 6) * s * 0.2;
-      ctx.lineTo(Math.sin(phase * 5 + i) * s * 0.05, ty);
-    }
-    ctx.stroke();
-    ctx.fillStyle = light;
-    const bowY = tailTop + s * 0.12;
-    const bx = Math.sin(phase * 5 + 3) * s * 0.05;
-    ctx.beginPath();
-    ctx.moveTo(bx, bowY);
-    ctx.lineTo(bx - s * 0.06, bowY - s * 0.035);
-    ctx.lineTo(bx - s * 0.06, bowY + s * 0.035);
-    ctx.closePath();
-    ctx.moveTo(bx, bowY);
-    ctx.lineTo(bx + s * 0.06, bowY - s * 0.035);
-    ctx.lineTo(bx + s * 0.06, bowY + s * 0.035);
-    ctx.closePath();
-    ctx.fill();
-
-    // Kite body: four panels, light and dark, pointing "up" before rotation
-    const top = -s * 0.42;
-    const mid = -s * 0.1;
-    const half = s * 0.28;
-    const bottom = s * 0.3;
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.beginPath();
-    ctx.moveTo(2, top + 3);
-    ctx.lineTo(half + 2, mid + 3);
-    ctx.lineTo(2, bottom + 3);
-    ctx.lineTo(-half + 2, mid + 3);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = light;
-    tri(ctx, 0, top, -half, mid, 0, mid);
-    tri(ctx, 0, mid, half, mid, 0, bottom);
-    ctx.fillStyle = dark;
-    tri(ctx, 0, top, half, mid, 0, mid);
-    tri(ctx, 0, mid, -half, mid, 0, bottom);
-
-    // Frame
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = Math.max(1, s * 0.02);
-    ctx.beginPath();
-    ctx.moveTo(0, top);
-    ctx.lineTo(0, bottom);
-    ctx.moveTo(-half, mid);
-    ctx.lineTo(half, mid);
-    ctx.stroke();
-
-    // White chevron so the direction is easy to read
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(2, s * 0.06);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.1, -s * 0.12);
-    ctx.lineTo(0, -s * 0.24);
-    ctx.lineTo(s * 0.1, -s * 0.12);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-}
-
-function tri(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number, cx: number, cy: number): void {
-  ctx.beginPath();
-  ctx.moveTo(ax, ay);
-  ctx.lineTo(bx, by);
-  ctx.lineTo(cx, cy);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
 }
 
 function easeOutBack(t: number): number {

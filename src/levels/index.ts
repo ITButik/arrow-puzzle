@@ -3,7 +3,7 @@ import { generateLevel, levelKind, type LevelKind } from '../game/generator';
 import data from './levels.json';
 
 /** Handcrafted levels 1–30. Level number N is HANDCRAFTED[N - 1]. */
-export const HANDCRAFTED: LevelData[] = data.levels;
+export const HANDCRAFTED: LevelData[] = data.levels as LevelData[];
 
 /** Highest level number the game offers (generated levels are endless in practice). */
 export const MAX_LEVEL = 9999;

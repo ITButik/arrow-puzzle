@@ -31,9 +31,9 @@ describe('board rules', () => {
     const right = board.at(0, 0)!;
     const down = board.at(0, 2)!;
     const up = board.at(2, 2)!;
-    expect(board.blockerOf(right)?.id).toBe(down.id);
-    expect(board.blockerOf(down)?.id).toBe(up.id);
-    expect(board.blockerOf(up)?.id).toBe(down.id);
+    expect(board.blockerOf(right)?.kite?.id).toBe(down.id);
+    expect(board.blockerOf(down)?.kite?.id).toBe(up.id);
+    expect(board.blockerOf(up)?.kite?.id).toBe(down.id);
     expect(analyse(board).solvable).toBe(false);
   });
 
