@@ -1,6 +1,7 @@
 // Canvas drawing for the sky, the rooftop board and the kites.
 import type { Board, Dir, Kite } from './board';
 import { DIR_STEP } from './board';
+import type { City } from '../cities';
 
 export const KITE_COLORS: [string, string][] = [
   ['#ff4f6d', '#c9244a'], // rose
@@ -40,6 +41,14 @@ interface Particle {
   size: number;
 }
 
+interface Rocket {
+  x: number;
+  y: number;
+  vy: number;
+  burstAt: number;
+  color: string;
+}
+
 interface Cloud {
   x: number;
   y: number;
@@ -60,9 +69,19 @@ export class Renderer {
   private flyers: Flyer[] = [];
   private particles: Particle[] = [];
   private clouds: Cloud[] = [];
+  private rockets: Rocket[] = [];
   private shakes = new Map<number, number>(); // kite id -> time left
   private flashes = new Map<number, number>(); // kite id -> time left
-  private skyGradient: CanvasGradient | null = null;
+  private pops = new Map<number, number>(); // kite id -> time since it came back (undo)
+  /** Kite the hint is pointing at. */
+  hintId: number | null = null;
+  private city: City | null = null;
+  /** Pre-drawn background (sky + sun + skyline): drawn once, copied every frame. */
+  private bgCache: HTMLCanvasElement | null = null;
+  /** Pre-drawn rooftop tiles for the current board. */
+  private roofCache: HTMLCanvasElement | null = null;
+  private roofKey = '';
+  onFirework: (() => void) | null = null;
   time = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -84,7 +103,15 @@ export class Renderer {
     this.canvas.height = Math.round(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
-    this.skyGradient = null;
+    this.bgCache = null;
+    this.roofCache = null;
+  }
+
+  setCity(city: City): void {
+    if (this.city === city) return;
+    this.city = city;
+    this.bgCache = null;
+    this.roofCache = null;
   }
 
   fitBoard(board: Board): void {
@@ -97,6 +124,7 @@ export class Renderer {
       x0: Math.round((this.width - cell * board.cols) / 2),
       y0: Math.round(this.area.top + (this.area.bottom - this.area.top - cell * board.rows) / 2),
     };
+    this.roofCache = null;
   }
 
   cellCenter(r: number, c: number): { x: number; y: number } {
@@ -115,8 +143,19 @@ export class Renderer {
   reset(): void {
     this.flyers = [];
     this.particles = [];
+    this.rockets = [];
     this.shakes.clear();
     this.flashes.clear();
+    this.pops.clear();
+    this.hintId = null;
+  }
+
+  /** A kite came back (undo): make it pop in. */
+  popIn(kite: Kite): void {
+    this.flyers = this.flyers.filter((f) => f.kite.id !== kite.id);
+    this.pops.set(kite.id, 0);
+    const { x, y } = this.cellCenter(kite.r, kite.c);
+    this.burst(x, y, '#ffffff', 10, 90);
   }
 
   launch(kite: Kite, combo = 0): void {
@@ -142,12 +181,19 @@ export class Renderer {
     }
   }
 
-  celebrate(): void {
+  /** Fireworks rising from the city skyline. */
+  celebrate(count = 7): void {
     const colors = KITE_COLORS.map((c) => c[0]).concat(['#ffffff', '#ffe066']);
-    for (let i = 0; i < 6; i++) {
-      const x = this.width * (0.15 + Math.random() * 0.7);
-      const y = this.height * (0.15 + Math.random() * 0.4);
-      this.burst(x, y, colors[i % colors.length], 26, 220);
+    for (let i = 0; i < count; i++) {
+      this.rockets.push({
+        x: this.width * (0.12 + Math.random() * 0.76),
+        y: this.height + 10,
+        vy: -(this.height * (0.9 + Math.random() * 0.35)),
+        burstAt: this.height * (0.12 + Math.random() * 0.35),
+        color: colors[(i + Math.floor(Math.random() * colors.length)) % colors.length],
+      });
+      // Stagger launches
+      this.rockets[this.rockets.length - 1].y += i * 70;
     }
   }
 
@@ -165,6 +211,22 @@ export class Renderer {
       if (t - dt <= 0) this.flashes.delete(id);
       else this.flashes.set(id, t - dt);
     }
+    for (const [id, t] of this.pops) {
+      if (t + dt >= 0.35) this.pops.delete(id);
+      else this.pops.set(id, t + dt);
+    }
+    this.rockets = this.rockets.filter((r) => {
+      r.y += r.vy * dt;
+      if (r.y > this.height) return true; // still waiting to launch
+      if (r.y <= r.burstAt) {
+        this.burst(r.x, r.y, r.color, 34, 240);
+        this.burst(r.x, r.y, '#ffffff', 8, 120);
+        this.onFirework?.();
+        return false;
+      }
+      if (Math.random() < 0.6) this.particles.push({ x: r.x, y: r.y + 6, vx: (Math.random() - 0.5) * 20, vy: 30, life: 0, max: 0.4, color: '#ffe9b0', size: 1.6 });
+      return true;
+    });
     const margin = this.layout.cell * 2;
     this.flyers = this.flyers.filter((f) => {
       f.t += dt;
@@ -188,11 +250,33 @@ export class Renderer {
 
   draw(board: Board | null): void {
     const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!this.bgCache) this.bgCache = this.renderBackground();
+    ctx.drawImage(this.bgCache, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.drawSky();
+    this.drawClouds();
     if (board) {
-      this.drawRoof(board);
+      const key = `${board.rows}x${board.cols}@${this.layout.cell},${this.layout.x0},${this.layout.y0}`;
+      if (!this.roofCache || key !== this.roofKey) {
+        this.roofCache = this.renderRoof(board);
+        this.roofKey = key;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.roofCache, 0, 0);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      if (this.hintId !== null) {
+        const hk = board.kites.get(this.hintId);
+        if (hk) this.drawHintGlow(hk);
+        else this.hintId = null;
+      }
       for (const k of board.kites.values()) this.drawBoardKite(k);
+    }
+    for (const r of this.rockets) {
+      if (r.y > this.height) continue;
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     for (const f of this.flyers) this.drawFlyer(f);
     for (const p of this.particles) {
@@ -205,19 +289,42 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private drawSky(): void {
-    const ctx = this.ctx;
-    if (!this.skyGradient) {
-      const g = ctx.createLinearGradient(0, 0, 0, this.height);
-      g.addColorStop(0, '#3b7bd8');
-      g.addColorStop(0.55, '#8fc9f2');
-      g.addColorStop(1, '#ffd9a8');
-      this.skyGradient = g;
-    }
-    ctx.fillStyle = this.skyGradient;
+  private theme() {
+    return (
+      this.city?.theme ?? {
+        skyTop: '#3b7bd8',
+        skyMid: '#8fc9f2',
+        skyBottom: '#ffd9a8',
+        skyline: '#d99a80',
+        skylineDark: '#b97a62',
+        roofSlab: '#f0d6bb',
+        roofA: '#fbe9d3',
+        roofB: '#f6dcbd',
+        accent: '#ff6b3d',
+      }
+    );
+  }
+
+  private makeLayer(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(this.width * this.dpr);
+    canvas.height = Math.round(this.height * this.dpr);
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    return { canvas, ctx };
+  }
+
+  private renderBackground(): HTMLCanvasElement {
+    const { canvas, ctx } = this.makeLayer();
+    const t = this.theme();
+    const g = ctx.createLinearGradient(0, 0, 0, this.height);
+    g.addColorStop(0, t.skyTop);
+    g.addColorStop(0.55, t.skyMid);
+    g.addColorStop(1, t.skyBottom);
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, this.width, this.height);
     // Sun glow
-    ctx.fillStyle = 'rgba(255,240,200,0.35)';
+    ctx.fillStyle = 'rgba(255,240,200,0.3)';
     ctx.beginPath();
     ctx.arc(this.width * 0.82, this.height * 0.16, 60, 0, Math.PI * 2);
     ctx.fill();
@@ -225,8 +332,19 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(this.width * 0.82, this.height * 0.16, 30, 0, Math.PI * 2);
     ctx.fill();
-    // Clouds
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    // City skyline along the bottom
+    const sh = Math.min(170, this.height * 0.2);
+    ctx.save();
+    ctx.translate(0, this.height - sh);
+    ctx.globalAlpha = 0.55;
+    if (this.city) this.city.drawSkyline(ctx, this.width, sh, t);
+    ctx.restore();
+    return canvas;
+  }
+
+  private drawClouds(): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
     for (const cl of this.clouds) {
       const x = cl.x * this.width;
       const y = cl.y * this.height;
@@ -237,26 +355,11 @@ export class Renderer {
       ctx.arc(x - s * 1.1, y + s * 0.25, s * 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Simple city skyline at the bottom
-    ctx.fillStyle = 'rgba(214,120,90,0.35)';
-    const base = this.height;
-    const w = this.width;
-    const blocks = [0.0, 0.09, 0.17, 0.3, 0.38, 0.5, 0.58, 0.7, 0.79, 0.9, 1.0];
-    for (let i = 0; i < blocks.length - 1; i++) {
-      const h = 40 + ((i * 37) % 60);
-      const x = blocks[i] * w;
-      const bw = (blocks[i + 1] - blocks[i]) * w + 1;
-      ctx.fillRect(x, base - h, bw, h);
-      if (i % 3 === 1) {
-        ctx.beginPath();
-        ctx.arc(x + bw / 2, base - h, bw / 2.4, Math.PI, 0);
-        ctx.fill();
-      }
-    }
   }
 
-  private drawRoof(board: Board): void {
-    const ctx = this.ctx;
+  private renderRoof(board: Board): HTMLCanvasElement {
+    const { canvas, ctx } = this.makeLayer();
+    const t = this.theme();
     const { cell, x0, y0 } = this.layout;
     const w = cell * board.cols;
     const h = cell * board.rows;
@@ -265,22 +368,35 @@ export class Renderer {
     ctx.fillStyle = 'rgba(60,30,20,0.18)';
     roundRect(ctx, x0 - pad, y0 - pad + 6, w + pad * 2, h + pad * 2, 16);
     ctx.fill();
-    ctx.fillStyle = '#f3dcc0';
+    ctx.fillStyle = t.roofSlab;
     roundRect(ctx, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, 16);
     ctx.fill();
-    // Tiles
     for (let r = 0; r < board.rows; r++) {
       for (let c = 0; c < board.cols; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#fbe9d3' : '#f6dcbd';
+        ctx.fillStyle = (r + c) % 2 === 0 ? t.roofA : t.roofB;
         roundRect(ctx, x0 + c * cell + 2, y0 + r * cell + 2, cell - 4, cell - 4, Math.min(10, cell * 0.16));
         ctx.fill();
         // Little peg the kite string is tied to
-        ctx.fillStyle = 'rgba(150,95,60,0.35)';
+        ctx.fillStyle = 'rgba(150,95,60,0.3)';
         ctx.beginPath();
         ctx.arc(x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell, Math.max(1.5, cell * 0.035), 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    return canvas;
+  }
+
+  private drawHintGlow(k: Kite): void {
+    const ctx = this.ctx;
+    const { x, y } = this.cellCenter(k.r, k.c);
+    const cell = this.layout.cell;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+    ctx.fillStyle = `rgba(255,230,90,${0.35 + 0.35 * pulse})`;
+    roundRect(ctx, x - cell / 2 + 1, y - cell / 2 + 1, cell - 2, cell - 2, Math.min(12, cell * 0.2));
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,200,0,${0.6 + 0.4 * pulse})`;
+    ctx.lineWidth = 3;
+    ctx.stroke();
   }
 
   private drawBoardKite(k: Kite): void {
@@ -299,6 +415,8 @@ export class Renderer {
       ox = dc * push + dr * wob;
       oy = dr * push + dc * wob;
     }
+    const pop = this.pops.get(k.id);
+    const popScale = pop === undefined ? 1 : easeOutBack(pop / 0.35);
     const flash = this.flashes.get(k.id);
     if (flash !== undefined) {
       const on = Math.floor(flash * 10) % 2 === 0;
@@ -309,7 +427,7 @@ export class Renderer {
         ctx.fill();
       }
     }
-    this.drawKite(x + ox, y + oy, cell * 0.92, k.dir, k.color, flutter, this.time + k.id);
+    this.drawKite(x + ox, y + oy, cell * 0.92 * popScale, k.dir, k.color, flutter, this.time + k.id);
   }
 
   private drawFlyer(f: Flyer): void {
@@ -434,6 +552,12 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+function easeOutBack(t: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
 function hexAlpha(hex: string, a: number): string {

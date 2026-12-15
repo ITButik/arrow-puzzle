@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Board, analyse } from '../src/game/board';
-import { LEVELS } from '../src/levels';
+import { HANDCRAFTED as LEVELS } from '../src/levels';
 
 describe('handcrafted levels', () => {
-  it('has the first 15 levels', () => {
-    expect(LEVELS.length).toBeGreaterThanOrEqual(15);
+  it('has the first 30 levels', () => {
+    expect(LEVELS.length).toBe(30);
   });
 
   LEVELS.forEach((level, i) => {
@@ -43,5 +43,17 @@ describe('board rules', () => {
     expect(board.canFly(right)).toBe(false);
     board.remove(board.at(0, 2)!.id);
     expect(board.canFly(right)).toBe(true);
+  });
+});
+
+describe('handcrafted difficulty', () => {
+  it('spike levels 20 and 30 are the hardest of their ten, levels 21-22 are breathers', async () => {
+    const { measureDifficulty } = await import('../src/game/generator');
+    const score = (n: number) => measureDifficulty(LEVELS[n - 1]).score;
+    for (const spike of [20, 30]) {
+      for (let n = spike - 9; n < spike; n++) expect(score(spike), `level ${spike} vs ${n}`).toBeGreaterThan(score(n));
+    }
+    expect(score(21)).toBeLessThan(score(19));
+    expect(score(22)).toBeLessThan(score(19));
   });
 });
