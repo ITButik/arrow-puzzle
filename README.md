@@ -15,6 +15,11 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
+### Getting ready for Google Play (Phase 5)
+Step-by-step guide: [docs/release/README.md](docs/release/README.md). Store texts and Play Console answers:
+[docs/release/store-listing.md](docs/release/store-listing.md). Store pictures: the [store/](store/) folder.
+New in the app: a fresh app icon, and **Settings → Privacy policy**.
+
 ### What to try in the current build (Phase 4: ads)
 Test builds show only **Google's official test ads** (they say "Test Ad"). Tapping them is safe and earns no money.
 Ads need an internet connection; without one the ad buttons simply don't appear and the game works as normal.
@@ -66,6 +71,11 @@ streak and the daily challenge), show the kite tutorials again, and reset all pr
   they are all solvable and follow the difficulty curve.
 - Every push to `main` (and to `claude/*` work branches) runs `.github/workflows/android-test-build.yml`,
   which builds the APK and replaces the **Latest test build** pre-release (tag `test-latest`).
+- Play release: `.github/workflows/android-release.yml` (run by hand) builds the signed `.aab` with the upload key
+  (`ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`) and publishes it as "Latest Play upload (AAB)".
+  Release builds have no developer menu.
+- Store art: `tools/store-art.html` draws the icon layers, Play icon and feature graphic from the game's kite art;
+  screenshots are taken from the real game in a phone-sized browser. Privacy policy page: `docs/` (GitHub Pages).
 - Ads: `src/ads.ts` (AdMob plugin, consent) and `src/meta/adRules.ts` (when ads may appear, unit-tested).
   Test builds always use Google's demo ad units and the sample AdMob app ID. Real IDs will only be passed to the
   release build (phase 5) from GitHub Secrets (`ADMOB_APP_ID`, `VITE_ADMOB_*`).

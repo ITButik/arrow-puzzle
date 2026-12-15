@@ -16,7 +16,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // The cloud build passes its build number so every new APK installs over the old one.
         versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())
-        versionName "0.1." + (System.getenv("BUILD_NUMBER") ?: "0")
+        // Release builds pass the version shown on Google Play (e.g. 1.0.0) through APP_VERSION_NAME.
+        versionName(System.getenv("APP_VERSION_NAME") ?: ("0.1." + (System.getenv("BUILD_NUMBER") ?: "0")))
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // AdMob app ID. Test builds use Google's official sample app ID; the release build
         // (phase 5) passes the real one from GitHub Secrets through ADMOB_APP_ID.
@@ -40,12 +41,25 @@ android {
                 keyPassword System.getenv("TEST_KEYSTORE_PASSWORD")
             }
         }
+        // Google Play upload key (release build only), also from GitHub Secrets.
+        upload {
+            def ksPath = System.getenv("UPLOAD_KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("UPLOAD_KEY_ALIAS") ?: "kiterush-upload"
+                keyPassword System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release {
+            def uploadPath = System.getenv("UPLOAD_KEYSTORE_PATH")
             def ksPath = System.getenv("TEST_KEYSTORE_PATH")
-            signingConfig = (ksPath != null && file(ksPath).exists()) ? signingConfigs.testKey : signingConfigs.debug
-            // Shrinking is off for test builds to avoid surprises; revisit for the Play release (phase 5).
+            if (uploadPath != null && file(uploadPath).exists()) signingConfig = signingConfigs.upload
+            else if (ksPath != null && file(ksPath).exists()) signingConfig = signingConfigs.testKey
+            else signingConfig = signingConfigs.debug
+            // Code shrinking stays off so the Play build behaves exactly like the tested APKs.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

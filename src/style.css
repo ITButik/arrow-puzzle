@@ -1547,3 +1547,25 @@ button {
   font-size: 22px;
   font-weight: 800;
 }
+
+/* Popups never run off small screens: they scroll instead. */
+.overlay {
+  padding-top: calc(var(--safe-top) + 16px);
+  padding-bottom: calc(var(--safe-bottom) + 16px);
+}
+.overlay .card,
+.overlay .chest-stage {
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.overlay .card::-webkit-scrollbar,
+.overlay .chest-stage::-webkit-scrollbar {
+  display: none;
+}
+.overlay .card > * {
+  flex-shrink: 0;
+}
+a.btn {
+  text-decoration: none;
+}

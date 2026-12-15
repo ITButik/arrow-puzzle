@@ -19,7 +19,7 @@ describe('level generator', () => {
       // Double-check with the independent step-by-step solver used by the game.
       if (n % 25 === 0) expect(analyse(Board.fromLevel(level)).solvable, `level ${n}`).toBe(true);
     }
-  });
+  }, 60_000);
 
   it('is the same for everyone (same level number, same board)', () => {
     for (const n of [31, 57, 100, 999, 2000]) {

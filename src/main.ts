@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { ads } from './ads';
 import { audio } from './audio';
-import { IS_TEST_BUILD, VERSION_LABEL } from './build-info';
+import { IS_TEST_BUILD, PRIVACY_POLICY_URL, VERSION_LABEL } from './build-info';
 import { cityForLevel } from './cities';
 import { Board, type BlockInfo, type Kite, type LevelData } from './game/board';
 import { generateDailyChallenge, type Mechanic } from './game/generator';
@@ -124,6 +124,7 @@ function buildDom(): void {
         <div class="panel">
           <h3>Privacy</h3>
           <div class="line"><span>Privacy options<br><small class="muted">Change your ad choices</small></span><button class="btn small secondary" id="set-privacy">Open</button></div>
+          <div class="line"><span>Privacy policy</span><a class="btn small secondary" href="${PRIVACY_POLICY_URL}">Read</a></div>
         </div>
         <div class="panel">
           <h3>About</h3>

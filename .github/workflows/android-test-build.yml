@@ -70,7 +70,8 @@ jobs:
           TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          # The app bundle (.aab) is built too, only to check the Google Play format still builds.
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/kite-rush-test.apk"
 
       - name: Check APK (16 KB page alignment, size)

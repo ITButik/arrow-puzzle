@@ -1,0 +1,141 @@
+# Builds the signed Android App Bundle (.aab) for Google Play. Started by hand:
+# GitHub → Actions → "Android release (Google Play)" → Run workflow.
+name: Android release (Google Play)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version shown on Google Play, for example 1.0.0'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Play needs a higher number for every upload. Release numbers start at 1001.
+      BUILD_NUMBER: ${{ github.run_number }}
+      VERSION_CODE_OFFSET: 1000
+      APP_VERSION_NAME: ${{ inputs.version }}
+      USE_REAL_ADS: ${{ vars.USE_REAL_ADS }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Check version
+        run: |
+          if ! [[ "$APP_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.0.0"; exit 1
+          fi
+          echo "VERSION_CODE=$((VERSION_CODE_OFFSET + BUILD_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Install
+        run: npm ci
+
+      - name: Test (levels are solvable, rules work)
+        run: npm test
+
+      - name: Choose ads (Google test ads unless the owner switched to real ads)
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
+        run: |
+          if [ "$USE_REAL_ADS" = "true" ]; then
+            for v in ADMOB_APP_ID ADMOB_BANNER_ID ADMOB_INTERSTITIAL_ID ADMOB_REWARDED_ID; do
+              if [ -z "${!v}" ]; then echo "::error::USE_REAL_ADS is true but secret $v is missing."; exit 1; fi
+            done
+            {
+              echo "ADMOB_APP_ID=$ADMOB_APP_ID"
+              echo "VITE_ADMOB_BANNER_ID=$ADMOB_BANNER_ID"
+              echo "VITE_ADMOB_INTERSTITIAL_ID=$ADMOB_INTERSTITIAL_ID"
+              echo "VITE_ADMOB_REWARDED_ID=$ADMOB_REWARDED_ID"
+              echo "ADS_NOTE=Real AdMob ads."
+            } >> "$GITHUB_ENV"
+          else
+            echo "ADS_NOTE=Google TEST ads (set the repository variable USE_REAL_ADS=true to switch)." >> "$GITHUB_ENV"
+          fi
+
+      - name: Build game (no developer menu)
+        run: |
+          export VITE_BUILD_NUMBER=$VERSION_CODE
+          export VITE_BUILD_DATE=$(date -u +%Y-%m-%d)
+          export VITE_APP_VERSION=$APP_VERSION_NAME
+          export VITE_TEST_BUILD=false
+          npm run build
+
+      - name: Copy game into Android project
+        run: npx cap sync android
+
+      - name: Prepare upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_UPLOAD_KEYSTORE_BASE64 is missing (see docs/release/README.md)."; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          echo "UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+
+      - name: Build app bundle (.aab) and APK
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          BUILD_NUMBER=$VERSION_CODE ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/kite-rush-$APP_VERSION_NAME.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/release-check.apk"
+
+      - name: Check (16 KB page alignment, target SDK, size)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$BT"zipalign -c -P 16 -v 4 release-check.apk | tail -1
+          "$BT"aapt2 dump badging release-check.apk | grep -E "^package|targetSdkVersion|sdkVersion"
+          ls -lh *.aab release-check.apk
+
+      - name: Keep AAB as a build artifact (3 days)
+        uses: actions/upload-artifact@v5
+        with:
+          name: kite-rush-${{ inputs.version }}-${{ env.VERSION_CODE }}
+          path: kite-rush-*.aab
+          retention-days: 3
+
+      - name: Publish "Latest Play upload" pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(date -u +"%Y-%m-%d %H:%M UTC")
+          NOTES="Version $APP_VERSION_NAME (version code $VERSION_CODE) · $DATE · commit ${GITHUB_SHA::7}
+
+          $ADS_NOTE
+
+          This .aab file is for uploading to Google Play Console. It cannot be installed on a phone directly."
+          gh release delete play-latest --cleanup-tag --yes || true
+          git push origin :refs/tags/play-latest || true
+          gh release create play-latest "kite-rush-$APP_VERSION_NAME.aab" \
+            --prerelease \
+            --title "Latest Play upload (AAB)" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA"
