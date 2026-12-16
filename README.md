@@ -26,6 +26,10 @@ so you can check you have the newest build.
   out of hints, welcome gift) also close with a tap outside them. Closing never loses anything: it does what
   "Later / Not now / Resume" would do. "Level complete" and "Out of hearts" close only with the X (goes to the map),
   so a stray tap can't skip them. The phone's back button does the same as the X.
+- **Shop:** buying now asks "Buy …?" first, showing the price and how many coins you'll have left.
+- **Daily challenge:** the last 7 days are shown at the top; tap any of them (or a date in the calendar) to play
+  that day's puzzle. Missed days still give the coins and count for that month's trophy. Finished days can be
+  played again for fun.
 - **Chests:** tap anywhere while a chest opens to skip the animation; the X closes the chest screen any time
   (chests you haven't opened stay waiting for later).
 

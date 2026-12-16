@@ -101,6 +101,13 @@ export function challengeUnlocked(save: SaveData): boolean {
   return save.unlockedLevel >= CHALLENGE_UNLOCK_LEVEL;
 }
 
+/** Missed daily puzzles stay playable for a week: today and the 6 days before it. */
+export const CHALLENGE_DAYS_BACK = 6;
+
+export function challengePlayable(day: number, today: number): boolean {
+  return day <= today && day >= today - CHALLENGE_DAYS_BACK;
+}
+
 export function challengeDone(save: SaveData, day: number): boolean {
   return save.challengeDays.includes(day);
 }

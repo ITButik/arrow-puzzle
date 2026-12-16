@@ -6,11 +6,13 @@ import { EVENT_KITES, KITES, RARITY_INFO, SETS, SKIES, SKINS, trophyFor, type Ki
 import { chestsUntilEpic } from '../meta/chests';
 import {
   CALENDAR,
+  CHALLENGE_DAYS_BACK,
   CHALLENGE_REWARD,
   CHALLENGE_UNLOCK_LEVEL,
   TROPHY_GOAL,
   calendarClaimable,
   challengeDone,
+  challengePlayable,
   challengeUnlocked,
   challengesInMonth,
   visibleStreak,
@@ -18,7 +20,7 @@ import {
 import { daysInMonth, firstDayOfMonth, formatDay, monthKeyOf } from '../meta/days';
 import { persist, save, totalStars } from '../save';
 import { today } from '../today';
-import { ICONS } from './dom';
+import { ICONS, toast } from './dom';
 
 const SILHOUETTE: KiteDesign = { light: '#d9cfe3', dark: '#b9abc8', accent: '#d9cfe3', pattern: 'plain' };
 
@@ -151,6 +153,8 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
 export interface ShopCallbacks {
   changed: (msg: string, found: Achievement[]) => void;
   equipped: () => void;
+  /** Ask the player before any coins are spent; `buy` runs only if they say yes. */
+  confirmBuy: (item: { name: string; price: number; kind: string }, art: Node, buy: () => void) => void;
 }
 
 let shopTab: 'skins' | 'skies' = 'skins';
@@ -237,27 +241,42 @@ export function renderShop(root: HTMLElement, cb: ShopCallbacks): void {
         cb.changed(`You need ${item.price - save.coins} more coins. Finish levels to earn more!`, []);
         return;
       }
-      save.coins -= item.price;
-      if (shopTab === 'skins') {
-        save.skins.push(id);
-        save.skin = id;
-      } else {
-        save.skies.push(id);
-        save.sky = id;
+      const isSkin = shopTab === 'skins';
+      let art: Node;
+      if (isSkin) art = skinPreview(item as Skin);
+      else {
+        const box = document.createElement('div');
+        box.innerHTML = skyPreview(item as SkyTheme);
+        art = box;
       }
-      save.stats.itemsBought++;
-      const found = checkAchievements(save);
-      void persist();
-      cb.equipped();
-      cb.changed(`${item.name} is yours!`, found);
-      renderShop(root, cb);
+      cb.confirmBuy({ name: item.name, price: item.price, kind: isSkin ? 'kite skin' : 'sky theme' }, art, () => buy(id, isSkin));
     }),
   );
+
+  const buy = (id: string, isSkin: boolean): void => {
+    const item = (isSkin ? SKINS : SKIES).find((s) => s.id === id)!;
+    if (save.coins < item.price) return;
+    save.coins -= item.price;
+    if (isSkin) {
+      save.skins.push(id);
+      save.skin = id;
+    } else {
+      save.skies.push(id);
+      save.sky = id;
+    }
+    save.stats.itemsBought++;
+    const found = checkAchievements(save);
+    void persist();
+    cb.equipped();
+    cb.changed(`${item.name} is yours!`, found);
+    renderShop(root, cb);
+  };
 }
 
 // ---------- Trophy calendar (used by the daily challenge and the profile) ----------
 
-export function monthGrid(monthKey: string): string {
+/** `selected`: on the daily screen, days that can be played are tappable and the chosen one is ringed. */
+export function monthGrid(monthKey: string, selected?: number): string {
   const first = firstDayOfMonth(monthKey);
   const days = daysInMonth(monthKey);
   const t = today();
@@ -268,8 +287,16 @@ export function monthGrid(monthKey: string): string {
   for (let d = 0; d < days; d++) {
     const day = first + d;
     const done = save.challengeDays.includes(day);
-    const cls = ['day', done ? 'done' : '', day === t ? 'today' : '', day > t ? 'future' : ''].join(' ');
-    cells += `<div class="${cls}">${done ? ICONS.star : `<span>${d + 1}</span>`}</div>`;
+    const pickable = selected !== undefined;
+    const cls = [
+      'day',
+      done ? 'done' : '',
+      day === t ? 'today' : '',
+      day > t ? 'future' : '',
+      pickable && challengePlayable(day, t) ? 'playable' : '',
+      pickable && day === selected ? 'selected' : '',
+    ].join(' ');
+    cells += `<div class="${cls}"${pickable ? ` data-day="${day}"` : ''}>${done ? ICONS.star : `<span>${d + 1}</span>`}</div>`;
   }
   const count = challengesInMonth(save, monthKey);
   const won = save.trophies.includes(monthKey);
@@ -282,9 +309,25 @@ export function monthGrid(monthKey: string): string {
 
 // ---------- Daily challenge ----------
 
-export function renderDaily(root: HTMLElement, onPlay: () => void): void {
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** Day 0 (1 January 1970) was a Thursday. */
+const weekdayName = (day: number): string => WEEKDAYS[(day + 3) % 7];
+const weekday = (day: number): string => weekdayName(day).slice(0, 3);
+
+function puzzleTitle(day: number, t: number): string {
+  if (day === t) return "Today's puzzle";
+  if (day === t - 1) return "Yesterday's puzzle";
+  return `${weekdayName(day)}'s puzzle`;
+}
+
+/**
+ * Daily challenge screen. `selected` is the day shown (today, or one of the 6 days before it);
+ * `onSelect` picks another day, `onPlay` starts the selected day's puzzle.
+ */
+export function renderDaily(root: HTMLElement, selected: number, onSelect: (day: number) => void, onPlay: (day: number) => void): void {
   const t = today();
-  const month = monthKeyOf(t);
+  if (!challengePlayable(selected, t)) selected = t;
+  const month = monthKeyOf(selected);
   const trophy = trophyFor(month);
   if (!challengeUnlocked(save)) {
     root.innerHTML = `<div class="panel center">
@@ -295,27 +338,47 @@ export function renderDaily(root: HTMLElement, onPlay: () => void): void {
       </div>`;
     return;
   }
-  const done = challengeDone(save, t);
+  const done = challengeDone(save, selected);
   const won = save.trophies.includes(month);
+  const week: string[] = [];
+  for (let day = t - CHALLENGE_DAYS_BACK; day <= t; day++) {
+    const cls = ['week-day', challengeDone(save, day) ? 'done' : '', day === selected ? 'selected' : '', day === t ? 'today' : ''].join(' ');
+    week.push(`<button class="${cls}" data-day="${day}">
+        <span class="wd-name">${day === t ? 'Today' : weekday(day)}</span>
+        <b>${new Date(day * 86400000).getUTCDate()}</b>
+        <span class="wd-mark">${challengeDone(save, day) ? ICONS.star : ''}</span>
+      </button>`);
+  }
+  const missed = !done && selected < t;
   root.innerHTML = `<div class="panel center">
-      <div class="muted">${formatDay(t)}</div>
-      <h3>Today's puzzle</h3>
-      <div>A tricky puzzle, the same for everyone today.</div>
+      <div class="week-strip">${week.join('')}</div>
+      <div class="muted">${formatDay(selected)}</div>
+      <h3>${puzzleTitle(selected, t)}</h3>
+      <div>${missed ? 'Missed it? Puzzles stay open for 7 days.' : 'A tricky puzzle, the same for everyone that day.'}</div>
       ${
         done
-          ? `<div class="done-line">${ICONS.check}<b>Completed! A new puzzle comes tomorrow.</b></div>
+          ? `<div class="done-line">${ICONS.check}<b>Completed!</b></div>
              <button class="btn secondary" id="daily-play">Play again for fun</button>`
           : `<button class="btn big green" id="daily-play">Play · +${CHALLENGE_REWARD}${ICONS.coin}</button>`
       }
     </div>
     <div class="panel">
       <div class="trophy-row"><div class="trophy-art"></div>
-        <div><b>${trophy.name}</b><div class="muted">${won ? 'You won this trophy kite!' : `Complete ${TROPHY_GOAL} daily challenges this month to win it.`}</div></div>
+        <div><b>${trophy.name}</b><div class="muted">${won ? 'You won this trophy kite!' : `Complete ${TROPHY_GOAL} daily challenges in ${monthName(month).split(' ')[0]} to win it.`}</div></div>
       </div>
-      ${monthGrid(month)}
+      ${monthGrid(month, selected)}
+      <div class="muted small">Tap a date from the last 7 days to play its puzzle.</div>
     </div>`;
   root.querySelector('.trophy-art')!.appendChild(kiteThumbnail(won ? trophy.design : SILHOUETTE, 56));
-  root.querySelector('#daily-play')!.addEventListener('click', onPlay);
+  root.querySelector('#daily-play')!.addEventListener('click', () => onPlay(selected));
+  root.querySelectorAll<HTMLElement>('[data-day]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const day = Number(el.dataset.day);
+      if (challengePlayable(day, t)) onSelect(day);
+      else if (day > t) toast('This puzzle opens on that day.');
+      else toast('Only the last 7 days can be played.');
+    }),
+  );
 }
 
 // ---------- 7-day reward calendar ----------

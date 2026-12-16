@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openChest, PITY_LIMIT } from '../src/meta/chests';
 import { KITES } from '../src/meta/catalog';
-import { CALENDAR, canSaveStreak, claimCalendar, recordChallenge, recordPlay, TROPHY_GOAL, useStreakSaver, visibleStreak } from '../src/meta/daily';
+import { CALENDAR, CHALLENGE_REWARD, canSaveStreak, challengePlayable, claimCalendar, recordChallenge, recordPlay, TROPHY_GOAL, useStreakSaver, visibleStreak } from '../src/meta/daily';
 import { afterWin } from '../src/meta/progress';
 import { checkAchievements, ACHIEVEMENTS } from '../src/meta/achievements';
 import { firstDayOfMonth } from '../src/meta/days';
@@ -99,6 +99,23 @@ describe('daily challenge', () => {
     for (let i = 0; i < TROPHY_GOAL; i++) trophy = recordChallenge(s, first + i) ?? trophy;
     expect(trophy).toBe('2026-12');
     expect(recordChallenge(s, first)).toBeNull(); // same day twice gives nothing
+  });
+  it('keeps the last 7 days playable (today and the 6 days before), never future days', () => {
+    const t = 20000;
+    expect(challengePlayable(t, t)).toBe(true);
+    expect(challengePlayable(t - 6, t)).toBe(true);
+    expect(challengePlayable(t - 7, t)).toBe(false);
+    expect(challengePlayable(t + 1, t)).toBe(false);
+  });
+  it('a missed day played later pays once and counts for its own month', () => {
+    const s = defaultSave();
+    const lastOfNov = firstDayOfMonth('2026-12') - 1;
+    const coins = s.coins;
+    recordChallenge(s, lastOfNov);
+    expect(s.coins).toBe(coins + CHALLENGE_REWARD);
+    recordChallenge(s, lastOfNov); // replay: no second reward
+    expect(s.coins).toBe(coins + CHALLENGE_REWARD);
+    expect(s.challengeDays).toEqual([lastOfNov]);
   });
 });
 

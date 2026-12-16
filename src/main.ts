@@ -22,6 +22,7 @@ import {
   calendarClaimable,
   canSaveStreak,
   challengeDone,
+  challengePlayable,
   challengeUnlocked,
   claimCalendar,
   playedToday,
@@ -34,6 +35,7 @@ import { interstitialAllowed, noteLevelCompleted, recordInterstitial, recordRewa
 import { LEVELS_PER_LEVEL_CHEST, afterWin, grantCityChests, type WinOutcome } from './meta/progress';
 import { cancelReminders, requestNotificationPermission, scheduleReminders } from './notifications';
 import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './save';
+import { formatDay } from './meta/days';
 import { today } from './today';
 import { addBonusChest, chestButtonsReady, chestNext, closeChests, onChestRevealed, revealedChest, skipChestAnimation, startChests, tapChest } from './ui/chest';
 import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
@@ -268,6 +270,16 @@ function buildDom(): void {
       </div>
     </div>
 
+    <div class="overlay" id="ov-confirm">
+      <div class="card">
+        <div class="confirm-art" id="confirm-art"></div>
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-text"></p>
+        <button class="btn big green" id="confirm-yes"></button>
+        <button class="btn secondary" id="confirm-no">Cancel</button>
+      </div>
+    </div>
+
     <div class="overlay" id="ov-hint">
       <div class="card">
         <div class="gift-icon">${ICONS.bulb}</div>
@@ -304,7 +316,7 @@ function showScreen(name: ScreenName): void {
   if (name === 'album') renderAlbumScreen();
   if (name === 'shop') renderShopScreen();
   if (name === 'profile') renderProfile($('#profile-body'));
-  if (name === 'daily') renderDaily($('#daily-body'), startDaily);
+  if (name === 'daily') renderDailyScreen();
   if (name === 'event') renderEventScreen();
   if (name !== 'game' && name !== 'map') $(`#${name} .scroll-body`).scrollTop = 0;
   setLoop(name === 'game');
@@ -315,7 +327,7 @@ function refreshCoins(): void {
   document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
 }
 
-type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify' | 'hint';
+type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify' | 'hint' | 'confirm';
 let overlay: OverlayName | null = null;
 
 function showOverlay(name: OverlayName): void {
@@ -540,8 +552,21 @@ function renderShopScreen(): void {
       announceAchievements(found);
       refreshCoins();
     },
+    confirmBuy: (item, art, buy) => {
+      const artBox = $('#confirm-art');
+      artBox.innerHTML = '';
+      artBox.appendChild(art);
+      $('#confirm-title').textContent = `Buy ${item.name}?`;
+      $('#confirm-text').textContent = `This ${item.kind} costs ${item.price} coins. You have ${save.coins}, so you'll have ${save.coins - item.price} left.`;
+      $('#confirm-yes').innerHTML = `<span>Buy</span><span class="price">${item.price}${ICONS.coin}</span>`;
+      confirmYes = buy;
+      showOverlay('confirm');
+    },
   });
 }
+
+/** What "Yes" does on the confirmation popup (set just before it opens). */
+let confirmYes: (() => void) | null = null;
 
 // ---------- Game ----------
 
@@ -641,8 +666,28 @@ function startLevel(level: number): void {
   begin(getLevel(level), 'level', level);
 }
 
-function startDaily(): void {
-  begin(generateDailyChallenge(today()), 'daily', 0);
+/** The day picked on the daily challenge screen (today, or one of the 6 days before). */
+let dailyDay = 0;
+
+function renderDailyScreen(): void {
+  if (!challengePlayable(dailyDay, today())) dailyDay = today();
+  renderDaily(
+    $('#daily-body'),
+    dailyDay,
+    (day) => {
+      dailyDay = day;
+      renderDailyScreen();
+    },
+    startDaily,
+  );
+}
+
+function startDaily(day: number): void {
+  dailyDay = day;
+  begin(generateDailyChallenge(day), 'daily', 0);
+  play!.day = day;
+  const t = today();
+  if (day !== t) $('#game-level').innerHTML = `${ICONS.trophy}<span>Daily · ${formatDay(day).replace(/(\w{3})\w*$/, '$1')}</span>`;
 }
 
 /** The festival running today (or the one previewed from the developer menu). */
@@ -1165,7 +1210,7 @@ function buyExtraHeart(): void {
 
 function retry(): void {
   if (!play) return;
-  if (play.mode === 'daily') startDaily();
+  if (play.mode === 'daily') startDaily(play.day);
   else if (play.mode === 'event') startEvent(play.level);
   else startLevel(play.level);
 }
@@ -1293,6 +1338,8 @@ function dismissOverlay(): void {
       return closeChests();
     case 'pause': // = Resume
     case 'hint': // = Not now
+    case 'confirm': // = Cancel (nothing is bought)
+      confirmYes = null;
       return closeOverlays();
     case 'complete': // = Map
       return void afterComplete(() => showScreen('map'));
@@ -1315,7 +1362,7 @@ function dismissOverlay(): void {
 }
 
 /** Popups that also close with a tap outside them. Level complete / out of hearts need the X (no accidents). */
-const TAP_OUTSIDE_CLOSES: OverlayName[] = ['pause', 'hint', 'gift', 'tutorial', 'calendar', 'streak', 'notify'];
+const TAP_OUTSIDE_CLOSES: OverlayName[] = ['pause', 'hint', 'gift', 'tutorial', 'calendar', 'streak', 'notify', 'confirm'];
 
 function wireCloseButtons(): void {
   // An X in the top corner of every popup (the chest screen gets one in its corner).
@@ -1375,7 +1422,10 @@ function wire(): void {
     );
   });
   on('#map-calendar', openCalendar);
-  on('#map-daily', () => showScreen('daily'));
+  on('#map-daily', () => {
+    dailyDay = today();
+    showScreen('daily');
+  });
   on('#map-event', () => showScreen('event'));
   on('#map-chests', () => {
     if (save.chests.length) openChests('map');
@@ -1422,6 +1472,13 @@ function wire(): void {
   on('#hint-ad', () => void hintFromAd());
   on('#hint-coins', buyHintWithCoins);
   on('#hint-cancel', closeOverlays);
+  on('#confirm-no', dismissOverlay);
+  on('#confirm-yes', () => {
+    const yes = confirmYes;
+    confirmYes = null;
+    closeOverlays();
+    yes?.();
+  });
   on('#chest-ad', async () => {
     const chest = revealedChest();
     if (!chest || chest.bonus || !chestButtonsReady()) return;
