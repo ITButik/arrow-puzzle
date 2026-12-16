@@ -76,9 +76,9 @@ const DEFAULT_THEME: CityTheme = {
 
 /** "Uttarayan Sunrise" look: the rooftop board is frosted glass in every city. */
 const GLASS_ROOF = {
-  roofSlab: 'rgba(255,255,255,0.42)',
-  roofA: 'rgba(255,255,255,0.82)',
-  roofB: 'rgba(255,247,225,0.7)',
+  roofSlab: 'rgba(255,255,255,0.58)',
+  roofA: 'rgba(255,255,255,0.9)',
+  roofB: 'rgba(255,247,225,0.84)',
 };
 
 export class Renderer {
