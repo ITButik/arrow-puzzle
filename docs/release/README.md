@@ -20,8 +20,7 @@ Claude made a Google Play **upload key** and sent you 4 files. Add two GitHub Se
 Never share them or commit them.
 
 ## 2. Privacy policy web page (one time)
-The page is in `docs/privacy-policy.html`. It needs your developer name and a contact email (Claude will fill
-them in when you send them), then GitHub Pages is switched on:
+The page is in `docs/privacy-policy.html` (developer name and contact email are filled in). Switch on GitHub Pages:
 repository → Settings → Pages → Source: **Deploy from a branch**, Branch: **main**, folder **/docs** → Save.
 The address will be: `https://itbutik.github.io/arrow-puzzle/privacy-policy.html`
 (the game's Settings screen already links there).
