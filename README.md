@@ -1,4 +1,4 @@
-# Kite Rush (working title)
+# Kite Escape Puzzle
 
 An arrow-escape puzzle game for Android: tap a kite to let it fly away — but only if nothing is in its way!
 
@@ -10,7 +10,7 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
    **https://github.com/ITButik/arrow-puzzle/releases/download/test-latest/kite-rush-test.apk**
    (or go to the repository → **Releases** → **Latest test build** → tap `kite-rush-test.apk`).
 3. When the download finishes, tap it and choose **Install** (or **Update**).
-4. Open **Kite Rush** and play.
+4. Open **Kite Escape** and play.
 
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.

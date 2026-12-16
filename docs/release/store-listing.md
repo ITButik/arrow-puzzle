@@ -1,11 +1,11 @@
 # Google Play store listing – texts and answers
 
-Copy these into Play Console. Change "Kite Rush" everywhere if you pick another name.
+Copy these into Play Console. The game's name is **Kite Escape Puzzle**.
 No text is inside the pictures, so they work in any language.
 
 ## App name (max 30 characters)
 ```
-Kite Rush: Arrow Puzzle
+Kite Escape Puzzle
 ```
 
 ## Short description (max 80 characters)
@@ -24,8 +24,8 @@ EASY TO LEARN, SMART TO MASTER
 • Hints and undo when you get stuck
 
 A JOURNEY THROUGH FESTIVE CITIES
-• Travel from the pink palaces of Jaipur to the kite capital Ahmedabad and beyond
-• Every city has its own skyline, colours and calm music
+• Travel from the pink palaces of Jaipur and the kite capital Ahmedabad to Varanasi, Mumbai, Kolkata and Delhi, then on to Rio, Tokyo, Paris, New York, Cairo and Sydney
+• Every city has its own skyline, colours and calm music, and a postcard to collect
 • Hundreds of levels with a smooth difficulty curve, plus a special flame level every ten
 
 NEW KITES KEEP IT FRESH
@@ -33,12 +33,17 @@ NEW KITES KEEP IT FRESH
 • Tied kites that must fly together
 • Locked kites that open only when their key kite has flown
 • Wind tiles that turn your kite in mid-air
+• Spinner kites you turn before they fly
+• Firecracker kites that set off their neighbours with a bang
 
 COLLECT, PLAY EVERY DAY, SHOW OFF
 • 60 collectible kites in 10 sets, from Peacock to Monsoon to Diwali
 • Chests from playing, never sold for money
 • Daily rewards, a daily streak flame and a daily challenge with monthly trophy kites
 • 35 achievements, kite skins and sky themes
+
+FESTIVALS ALL YEAR
+• Uttarayan kite festival, Holi, Diwali and Winter Lights, each with its own levels, decorations and special kites to win
 
 FAIR AND RELAXING
 • No energy timer: play as long as you like
@@ -54,7 +59,7 @@ Release a kite, build a combo, and enjoy the whoosh!
 - Tags (pick up to 5): Puzzle, Logic, Casual, Relaxing, Offline
 
 ## Contact details
-- Email: your support email (also used in the privacy policy)
+- Email: khushboo.shashi.2026@gmail.com (also in the privacy policy)
 - Website: optional; needed later for app-ads.txt (see app-ads.md)
 - Privacy policy: `https://itbutik.github.io/arrow-puzzle/privacy-policy.html`
 
@@ -95,7 +100,7 @@ Data types (collected **and** shared with Google, processed **not** ephemerally,
 
 ## Release notes (first release)
 ```
-Welcome to Kite Rush! Tap kites to set them free, travel through festive cities, collect 60 kites and take on a new daily challenge every day.
+Welcome to Kite Escape Puzzle! Tap kites to set them free, travel through festive cities, collect 60 kites and take on a new daily challenge every day.
 ```
 
 ## Short gameplay video idea (30 seconds, optional "Promo video" on YouTube)

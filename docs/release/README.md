@@ -1,11 +1,11 @@
-# Releasing Kite Rush on Google Play (step by step)
+# Releasing Kite Escape Puzzle on Google Play (step by step)
 
 This is the owner's checklist. Nothing here needs a computer setup; a desktop browser is easier for Play Console,
 but every step works in a phone browser too ("Desktop site" mode helps).
 
 ## 0. Before anything: the name
-Search Google Play for **"Kite Rush"**. If a game with that name exists, pick another name and tell Claude:
-the name appears in the app, the store listing and the privacy policy.
+Done: the final name is **Kite Escape Puzzle** ("Kite Rush" was taken). Under the icon on the phone it shows
+as **Kite Escape**, because longer names get cut off there.
 
 ## 1. Upload key (one time)
 Claude made a Google Play **upload key** and sent you 4 files. Add two GitHub Secrets

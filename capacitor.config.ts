@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.itbutik.kiterush',
-  appName: 'Kite Rush',
+  appName: 'Kite Escape',
   webDir: 'dist',
   plugins: {
     LocalNotifications: {

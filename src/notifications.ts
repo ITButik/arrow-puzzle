@@ -47,7 +47,7 @@ export async function scheduleReminders(save: SaveData, playedToday: boolean): P
           : "Today's daily challenge is ready. Come and fly some kites!";
       notifications.push({
         id: IDS[slot++],
-        title: 'Kite Rush',
+        title: 'Kite Escape Puzzle',
         body,
         schedule: { at, allowWhileIdle: false },
         isExactNotification: false,

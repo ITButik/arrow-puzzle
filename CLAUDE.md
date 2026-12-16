@@ -1,4 +1,4 @@
-# Kite Rush (working title) — Project Brief
+# Kite Escape Puzzle (formerly "Kite Rush", working title) — Project Brief
 
 ## About the owner
 The project owner does **not** write code. All code is written by Claude Code (on the web). The owner's **only** way of testing is to download the APK built by GitHub Actions, install it on an Android phone, play, and give feedback in plain language. There is no local computer setup and no browser preview. So:
@@ -14,7 +14,7 @@ Why this works: arrow puzzles are one of the fastest-growing puzzle trends of 20
 
 Our twist: a bright **kite-festival** theme with cities to visit, kite collections, and seasonal festivals. It feels Indian-festive while staying universal for players worldwide (English UI; no text inside art so it can be translated later).
 
-**Name check:** before release the owner must search Google Play for "Kite Rush" and pick a different final name if it is already taken. Do not copy names, art or level designs from existing games.
+**Name check:** "Kite Rush" was already taken on Google Play, so the final name is **Kite Escape Puzzle** (shown as "Kite Escape" under the app icon). Do not copy names, art or level designs from existing games.
 
 ## Tech stack (lightweight; all work happens in the cloud)
 - **TypeScript + Vite**

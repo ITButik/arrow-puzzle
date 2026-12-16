@@ -1219,7 +1219,7 @@ async function setReminders(on: boolean): Promise<void> {
   if (on) {
     const granted = await requestNotificationPermission();
     save.notify.enabled = granted;
-    if (!granted) toast('Notifications are off for Kite Rush in your phone settings.');
+    if (!granted) toast('Notifications are off for Kite Escape Puzzle in your phone settings.');
     else toast('Daily reminder is on');
     void scheduleReminders(save, playedToday(save, today()));
   } else {
