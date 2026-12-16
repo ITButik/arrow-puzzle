@@ -7,6 +7,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="#2b2140"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="#2b2140"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><path fill="#2b2140" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><path fill="#2b2140" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>',
+  close:
+    '<svg viewBox="0 0 24 24"><path fill="none" stroke="#7a1f4b" stroke-width="3" stroke-linecap="round" d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path fill="none" stroke="#2b2140" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg>',
   coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc531"/><circle cx="12" cy="12" r="7" fill="none" stroke="#e59a00" stroke-width="2"/><path d="M12 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 14.5l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z" fill="#e59a00"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path fill="#ffc531" stroke="#e59a00" stroke-width="1.2" stroke-linejoin="round" d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z"/></svg>',

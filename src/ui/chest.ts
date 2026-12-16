@@ -6,7 +6,7 @@ import { RARITY_INFO } from '../meta/catalog';
 import { CHEST_INFO, chestsUntilEpic, openChest } from '../meta/chests';
 import { checkAchievements, type Achievement } from '../meta/achievements';
 import { persist, save, type ChestType } from '../save';
-import { $, ICONS, wait } from './dom';
+import { $, ICONS } from './dom';
 
 export function chestSvg(color: string): string {
   return `<svg viewBox="0 0 120 100" class="chest-svg">
@@ -36,10 +36,58 @@ let nextIsBonus = false;
 /** The chest that was just opened (for "open a second chest of the same type"). */
 let revealed: { type: ChestType; bonus: boolean } | null = null;
 let onReveal: (() => void) | null = null;
+/** Bumped whenever an opening is skipped or closed, so the running animation stops. */
+let run = 0;
+/** The player tapped to skip: show everything at once. */
+let skipping = false;
+let skipWait: (() => void) | null = null;
+
+/** Wait, unless the player skips the animation. */
+function pause(ms: number): Promise<void> {
+  if (skipping) return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(() => {
+      skipWait = null;
+      resolve();
+    }, ms);
+    skipWait = () => {
+      clearTimeout(t);
+      skipWait = null;
+      resolve();
+    };
+  });
+}
+
+/** Tap during the opening: jump straight to the cards. The rewards are already saved. */
+export function skipChestAnimation(): void {
+  if (!opening || revealed) return;
+  skipping = true;
+  skipWait?.();
+}
+
+/** Close button: leave the chest screen. Unopened chests stay waiting for later. */
+export function closeChests(): void {
+  skipChestAnimation();
+  run++;
+  opening = false;
+  revealed = null;
+  const done = onDone;
+  onDone = null;
+  done?.();
+}
 
 /** Called when a chest has finished its reveal, so ad buttons can update. */
 export function onChestRevealed(fn: () => void): void {
   onReveal = fn;
+}
+
+/** When the cards finished appearing. Buttons ignore taps for a moment after that, so a fast
+ * "skip" tap can't land on a button (above all the ad button) that just appeared under the finger. */
+let revealedAt = 0;
+const TAP_GUARD_MS = 700;
+
+export function chestButtonsReady(): boolean {
+  return revealed !== null && performance.now() - revealedAt > TAP_GUARD_MS;
 }
 
 /** The chest just opened, if the reveal is finished and showing. */
@@ -85,6 +133,8 @@ function showClosed(type: ChestType): void {
 export async function tapChest(): Promise<void> {
   if (opening || save.chests.length === 0) return;
   opening = true;
+  skipping = false;
+  const myRun = ++run;
   const type = save.chests.shift()!;
   const result = openChest(type, save);
   achievementsFound.push(...checkAchievements(save));
@@ -92,10 +142,11 @@ export async function tapChest(): Promise<void> {
 
   const box = $('#chest-box');
   box.className = 'chest-box open';
-  $('#chest-hint').textContent = '';
+  $('#chest-hint').textContent = 'Tap anywhere to skip';
   audio.win();
   haptics.success();
-  await wait(450);
+  await pause(450);
+  if (myRun !== run) return;
 
   const cards = $('#chest-cards');
   for (let i = 0; i < result.cards.length; i++) {
@@ -109,12 +160,17 @@ export async function tapChest(): Promise<void> {
       <div class="kcard-rarity">${rarity.label}</div>
       ${card.isNew ? '<div class="kcard-tag new">NEW!</div>' : `<div class="kcard-tag dup">+${card.coins}${ICONS.coin}</div>`}`;
     el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(card.kite.design, 54));
+    if (skipping) el.classList.remove('reveal');
     cards.appendChild(el);
-    audio.star(Math.min(2, i));
-    if (card.kite.rarity === 'epic' || card.kite.rarity === 'legendary') haptics.success();
-    else haptics.tick();
-    await wait(card.kite.rarity === 'legendary' || card.kite.rarity === 'epic' ? 650 : 380);
+    if (!skipping) {
+      audio.star(Math.min(2, i));
+      if (card.kite.rarity === 'epic' || card.kite.rarity === 'legendary') haptics.success();
+      else haptics.tick();
+    }
+    await pause(card.kite.rarity === 'legendary' || card.kite.rarity === 'epic' ? 650 : 380);
+    if (myRun !== run) return;
   }
+  $('#chest-hint').textContent = '';
   $('#chest-coins').innerHTML = `${ICONS.coin}<span>+${result.coins} coins</span>`;
   audio.coinTick();
   const left = chestsUntilEpic(save);
@@ -123,6 +179,7 @@ export async function tapChest(): Promise<void> {
   next.textContent = save.chests.length > 0 ? `Open next chest (${save.chests.length})` : 'Great!';
   next.style.visibility = 'visible';
   revealed = { type, bonus: currentBonus };
+  revealedAt = performance.now();
   onReveal?.();
 }
 

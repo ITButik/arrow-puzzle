@@ -35,7 +35,7 @@ import { LEVELS_PER_LEVEL_CHEST, afterWin, grantCityChests, type WinOutcome } fr
 import { cancelReminders, requestNotificationPermission, scheduleReminders } from './notifications';
 import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './save';
 import { today } from './today';
-import { addBonusChest, chestNext, onChestRevealed, revealedChest, startChests, tapChest } from './ui/chest';
+import { addBonusChest, chestButtonsReady, chestNext, closeChests, onChestRevealed, revealedChest, skipChestAnimation, startChests, tapChest } from './ui/chest';
 import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
 import { renderMap } from './ui/map';
 import { renderAlbum, renderCalendar, renderDaily, renderProfile, renderShop } from './ui/meta';
@@ -460,8 +460,11 @@ function mapPopups(): void {
     calendarShownDay = t;
     return openCalendar();
   }
-  if (!save.notify.asked && save.unlockedLevel >= 4) return showOverlay('notify');
+  if (!save.notify.asked && !notifyLater && save.unlockedLevel >= 4) return showOverlay('notify');
 }
+
+/** The reminder question was closed without an answer: ask again on a later start, not now. */
+let notifyLater = false;
 
 function openCalendar(): void {
   const claimable = renderCalendar($('#cal-grid'));
@@ -1278,17 +1281,66 @@ function renderDev(): void {
 
 // ---------- Back button ----------
 
-function goBack(): void {
-  if (overlay === 'tutorial') return closeTutorial();
-  if (overlay === 'chest') return chestNext();
-  if (overlay === 'hint') return closeOverlays();
-  if (overlay === 'pause' || overlay === 'gift' || overlay === 'calendar' || overlay === 'streak' || overlay === 'notify') {
-    if (overlay === 'gift') save.giftShown = true;
-    closeOverlays();
-    if (screen === 'map') showMap();
-    return;
+/**
+ * Close the popup on screen the gentle way: its X button, a tap outside it, or Android back.
+ * Nothing is lost: closing does what the popup's "not now" button would do.
+ */
+function dismissOverlay(): void {
+  switch (overlay) {
+    case 'tutorial':
+      return closeTutorial();
+    case 'chest':
+      return closeChests();
+    case 'pause': // = Resume
+    case 'hint': // = Not now
+      return closeOverlays();
+    case 'complete': // = Map
+      return void afterComplete(() => showScreen('map'));
+    case 'failed': // = Map
+      return leaveGame();
+    case 'gift':
+      save.giftShown = true;
+      void persist();
+      break;
+    case 'notify':
+      notifyLater = true;
+      break;
+    case 'calendar': // = Later
+    case 'streak': // = decide later (asked again another day)
+    case null:
+      break;
   }
-  if (overlay) return leaveGame();
+  closeOverlays();
+  if (screen === 'map') showMap();
+}
+
+/** Popups that also close with a tap outside them. Level complete / out of hearts need the X (no accidents). */
+const TAP_OUTSIDE_CLOSES: OverlayName[] = ['pause', 'hint', 'gift', 'tutorial', 'calendar', 'streak', 'notify'];
+
+function wireCloseButtons(): void {
+  // An X in the top corner of every popup (the chest screen gets one in its corner).
+  document.querySelectorAll<HTMLElement>('.overlay').forEach((ov) => {
+    const host = ov.querySelector<HTMLElement>(':scope > .card') ?? ov;
+    host.insertAdjacentHTML('afterbegin', `<button class="close-x" aria-label="Close">${ICONS.close}</button>`);
+  });
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (!overlay) return;
+    if (target.closest('.close-x')) {
+      audio.click();
+      return dismissOverlay();
+    }
+    if (overlay === 'chest') {
+      // A tap anywhere (not on a button) skips the opening animation.
+      if (!target.closest('button') || target.closest('#chest-box')) skipChestAnimation();
+      return;
+    }
+    if (target.classList.contains('overlay') && TAP_OUTSIDE_CLOSES.includes(overlay)) dismissOverlay();
+  });
+}
+
+function goBack(): void {
+  if (overlay) return dismissOverlay();
   if (screen === 'game') {
     if (play && !play.ended) showOverlay('pause');
     return;
@@ -1372,7 +1424,7 @@ function wire(): void {
   on('#hint-cancel', closeOverlays);
   on('#chest-ad', async () => {
     const chest = revealedChest();
-    if (!chest || chest.bonus) return;
+    if (!chest || chest.bonus || !chestButtonsReady()) return;
     if (await watchAd()) addBonusChest(chest.type);
     renderAdButtons();
   });
@@ -1398,7 +1450,9 @@ function wire(): void {
   });
   on('#tut-ok', closeTutorial);
   on('#chest-box', () => void tapChest());
-  on('#chest-next', chestNext);
+  on('#chest-next', () => {
+    if (chestButtonsReady()) chestNext();
+  });
   on('#cal-claim', claimToday);
   on('#cal-close', () => {
     closeOverlays();
@@ -1543,6 +1597,7 @@ async function boot(): Promise<void> {
   grantCityChests(save);
   buildDom();
   wire();
+  wireCloseButtons();
   applyLook();
   showScreen('map');
   void scheduleReminders(save, playedToday(save, today()));

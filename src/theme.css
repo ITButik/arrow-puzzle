@@ -250,7 +250,7 @@
   position: absolute;
   top: 8px;
   left: 16px;
-  right: 16px;
+  right: 56px; /* room for the close button */
   height: 20px;
   background: radial-gradient(circle at 10px 10px, #ffb300 0 7px, #ff8f00 7.5px 9px, transparent 9.5px) 0 0 / 20px 20px
     space no-repeat;
@@ -263,7 +263,7 @@
   position: absolute;
   top: 25px;
   left: 26px;
-  right: 26px;
+  right: 66px;
   height: 12px;
   background: radial-gradient(ellipse 4px 7px at 50% 0, #43a047 0 100%, transparent 100%) 0 0 / 40px 12px space no-repeat;
   pointer-events: none;
@@ -314,6 +314,41 @@
   border: 1px solid rgba(255, 255, 255, 0.35);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+}
+
+/* Close button in the corner of every popup. */
+.close-x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #fff, #fff1e4);
+  border: 1.5px solid rgba(233, 30, 99, 0.22);
+  box-shadow: 0 3px 8px rgba(20, 60, 110, 0.18);
+}
+.close-x svg {
+  width: 18px;
+  height: 18px;
+}
+.close-x:active {
+  transform: scale(0.92);
+}
+#ov-chest > .close-x {
+  top: calc(var(--safe-top) + 14px);
+  right: 14px;
+  width: 46px;
+  height: 46px;
+}
+/* The star total moves to the left so the close button has the right corner. */
+.pill.total-stars {
+  align-self: flex-start;
+  margin: -14px 0 -6px -4px;
 }
 
 /* Chest opening: warm sun rays behind the chest. */

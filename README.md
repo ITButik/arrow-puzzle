@@ -22,6 +22,12 @@ so you can check you have the newest build.
 - Each city keeps its own sky and skyline; the board is now frosted glass in every city.
 - On slow phones the game turns the blur off by itself (same colours, no blur) so it stays smooth.
   To compare, developer menu → **Glass blur: Switch**.
+- Every popup has an **X** in its top corner. Simple popups (pause, daily rewards, tutorials, reminder, streak,
+  out of hints, welcome gift) also close with a tap outside them. Closing never loses anything: it does what
+  "Later / Not now / Resume" would do. "Level complete" and "Out of hearts" close only with the X (goes to the map),
+  so a stray tap can't skip them. The phone's back button does the same as the X.
+- **Chests:** tap anywhere while a chest opens to skip the animation; the X closes the chest screen any time
+  (chests you haven't opened stay waiting for later).
 
 ### What to try in Phase 6 (festivals, cities, new kites)
 - **Festivals** switch on by date, with a **Festival** button on the map while one is on (from level 8):
