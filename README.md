@@ -15,7 +15,15 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
-### What to try in the current build (Phase 6: festivals, cities, new kites)
+### What to try in the current build (new look: "Uttarayan Sunrise")
+- Every screen has a new **frosted-glass** look in kite-festival colours: see-through buttons and panels,
+  orange-to-pink main buttons, teal "go" buttons, glowing side buttons on the map, and a **marigold garland**
+  on top of every popup.
+- Each city keeps its own sky and skyline; the board is now frosted glass in every city.
+- On slow phones the game turns the blur off by itself (same colours, no blur) so it stays smooth.
+  To compare, developer menu → **Glass blur: Switch**.
+
+### What to try in Phase 6 (festivals, cities, new kites)
 - **Festivals** switch on by date, with a **Festival** button on the map while one is on (from level 8):
   - **Winter Lights**: 18 December – 5 January (snow, New Year firecracker kites)
   - **Uttarayan Kite Festival** (Makar Sankranti): 9 – 20 January (kites fill the sky)

@@ -1,4 +1,5 @@
 import './style.css';
+import './theme.css';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { ads } from './ads';
@@ -10,6 +11,7 @@ import { generateDailyChallenge, type Mechanic } from './game/generator';
 import { Renderer } from './game/render';
 import { COMBO_WINDOW_MS, EXTRA_HEART_COST, HINT_COST, UNDO_COST, coinsFor, comboCoin, starsFor } from './game/rewards';
 import { haptics, setHaptics } from './haptics';
+import { initPerf, isLite, noteFrame, setLite } from './perf';
 import { getLevel, levelKind, MAX_LEVEL } from './levels';
 import type { Achievement } from './meta/achievements';
 import { SKIES, SKINS, SKIN_BY_ID, SKY_BY_ID, trophyFor } from './meta/catalog';
@@ -164,6 +166,7 @@ function buildDom(): void {
           <div class="line"><span>Day offset: <b id="dev-day">0</b></span><button class="btn secondary" id="dev-new-day">New day</button></div>
           <div class="line"><span>Festival: <b id="dev-event">By date</b></span><button class="btn secondary" id="dev-event-next">Change</button></div>
           <button class="btn secondary" id="dev-event-reset">Restart festival progress</button>
+          <div class="line"><span>Glass blur: <b id="dev-blur">On</b></span><button class="btn secondary" id="dev-blur-toggle">Switch</button></div>
           <button class="btn secondary" id="dev-tutorials">Show tutorials again</button>
           <button class="btn danger" id="dev-reset">Reset all progress</button>
           <div class="muted">This menu exists only in test builds.</div>
@@ -1184,6 +1187,7 @@ function setLoop(on: boolean): void {
 
 function frame(now: number): void {
   if (!looping) return;
+  noteFrame(now - lastTime);
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   if (overlay !== 'pause') renderer.update(dt);
@@ -1268,6 +1272,7 @@ function renderDev(): void {
   $('#dev-chests').textContent = String(save.chests.length);
   $('#dev-day').textContent = String(save.dayOffset);
   $('#dev-event').textContent = save.devEvent ? `${FESTIVALS[save.devEvent as keyof typeof FESTIVALS]?.name ?? save.devEvent} (preview)` : 'By date';
+  $('#dev-blur').textContent = isLite() ? 'Off (lite mode)' : 'On';
   $('#dev-ads').textContent = `${REWARDED_DAILY_CAP - rewardedLeftToday(save, today())} / ${REWARDED_DAILY_CAP}`;
 }
 
@@ -1481,6 +1486,10 @@ function wire(): void {
     void persist();
     toast(`${ev.festival.name} progress restarted`);
   });
+  on('#dev-blur-toggle', () => {
+    setLite(!isLite());
+    renderDev();
+  });
   on('#dev-tutorials', () => {
     save.tutorials = [];
     void persist();
@@ -1525,6 +1534,7 @@ function wire(): void {
 const sessionStart = Date.now();
 
 async function boot(): Promise<void> {
+  initPerf();
   await loadSave();
   save.ads.sessions++;
   if (!save.ads.firstOpen) save.ads.firstOpen = sessionStart;

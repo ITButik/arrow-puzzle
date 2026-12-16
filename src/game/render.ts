@@ -74,6 +74,13 @@ const DEFAULT_THEME: CityTheme = {
   accent: '#ff6b3d',
 };
 
+/** "Uttarayan Sunrise" look: the rooftop board is frosted glass in every city. */
+const GLASS_ROOF = {
+  roofSlab: 'rgba(255,255,255,0.42)',
+  roofA: 'rgba(255,255,255,0.82)',
+  roofB: 'rgba(255,247,225,0.7)',
+};
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -492,7 +499,8 @@ export class Renderer {
   }
 
   private theme(): CityTheme {
-    const base = this.city?.theme ?? DEFAULT_THEME;
+    // Each city keeps its own sky and skyline; the board is frosted glass everywhere.
+    const base = { ...(this.city?.theme ?? DEFAULT_THEME), ...GLASS_ROOF };
     if (!this.sky?.colors) return base;
     const [skyTop, skyMid, skyBottom] = this.sky.colors;
     return { ...base, skyTop, skyMid, skyBottom };
@@ -572,13 +580,16 @@ export class Renderer {
     const w = cell * board.cols;
     const h = cell * board.rows;
     const pad = Math.max(6, cell * 0.12);
-    // Rooftop slab with soft shadow
-    ctx.fillStyle = 'rgba(60,30,20,0.18)';
-    roundRect(ctx, x0 - pad, y0 - pad + 6, w + pad * 2, h + pad * 2, 16);
+    // Glass slab with a soft shadow and a bright edge
+    ctx.fillStyle = 'rgba(20,60,110,0.12)';
+    roundRect(ctx, x0 - pad, y0 - pad + 6, w + pad * 2, h + pad * 2, 18);
     ctx.fill();
     ctx.fillStyle = t.roofSlab;
-    roundRect(ctx, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, 16);
+    roundRect(ctx, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, 18);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     for (let r = 0; r < board.rows; r++) {
       for (let c = 0; c < board.cols; c++) {
         ctx.fillStyle = (r + c) % 2 === 0 ? t.roofA : t.roofB;
