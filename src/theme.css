@@ -11,8 +11,9 @@
   --accent-dark: #c2410c;
   --ink: #3a2350;
   --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.32));
-  --glass-card: linear-gradient(165deg, rgba(255, 255, 255, 0.78), rgba(255, 248, 230, 0.55));
-  --glass-inner: rgba(255, 255, 255, 0.55);
+  /* Popups are nearly solid so their text is always easy to read. */
+  --glass-card: linear-gradient(165deg, rgba(255, 255, 255, 0.97), rgba(255, 246, 226, 0.94));
+  --glass-inner: rgba(255, 236, 214, 0.7);
   --glass-edge: rgba(255, 255, 255, 0.85);
   --glass-shadow: 0 6px 18px rgba(20, 60, 110, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --blur: blur(12px) saturate(1.5);
@@ -230,7 +231,7 @@
 
 /* ---------- Popups: frosted cards with a marigold garland ---------- */
 .overlay {
-  background: linear-gradient(rgba(20, 60, 120, 0.25), rgba(120, 40, 60, 0.35));
+  background: linear-gradient(rgba(20, 50, 100, 0.45), rgba(90, 30, 50, 0.55));
 }
 .card {
   position: relative;
@@ -280,6 +281,11 @@
   border-radius: 18px;
   background: var(--glass-inner);
   border: 1px solid rgba(255, 255, 255, 0.95);
+}
+.card .btn.secondary {
+  background: linear-gradient(160deg, #fff, #fff3e6);
+  border-color: rgba(233, 30, 99, 0.18);
+  box-shadow: 0 4px 12px rgba(20, 60, 110, 0.14), inset 0 1px 0 #fff;
 }
 .card .chest-bar,
 .pill.total-stars {
@@ -442,7 +448,7 @@ body.lite * {
 }
 body.lite {
   --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.7));
-  --glass-card: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 248, 230, 0.9));
+  --glass-card: linear-gradient(165deg, #fff, #fff6e2);
 }
 body.lite .panel {
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.92), rgba(255, 248, 230, 0.85));
