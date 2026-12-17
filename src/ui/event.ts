@@ -4,7 +4,7 @@ import { EVENT_LEVELS, EVENT_LEVEL_COINS, EVENT_UNLOCK_LEVEL, MILESTONES, daysLe
 import { formatDay } from '../meta/days';
 import { SKY_BY_ID } from '../meta/catalog';
 import { save } from '../save';
-import { $, ICONS } from './dom';
+import { $, ICONS, fmt } from './dom';
 
 export function renderEvent(root: HTMLElement, ev: ActiveEvent | null, today: number, next: ActiveEvent | null, onPlay: (i: number) => void): void {
   if (!ev) {
@@ -36,7 +36,7 @@ export function renderEvent(root: HTMLElement, ev: ActiveEvent | null, today: nu
     const extra = [m.chest ? 'Epic chest' : '', m.sky && sky ? `"${sky.name}" sky` : ''].filter(Boolean).join(' + ');
     return `<div class="ev-reward ${got ? 'got' : ''}">
         <div class="ev-kite" data-kite="${j}"></div>
-        <div class="ev-reward-text"><b>${kite?.name ?? ''}</b><div class="muted">${m.at} levels · ${m.coins}${ICONS.coin}${extra ? ` + ${extra}` : ''}</div></div>
+        <div class="ev-reward-text"><b>${kite?.name ?? ''}</b><div class="muted">${m.at} levels · ${fmt(m.coins)}${ICONS.coin}${extra ? ` + ${extra}` : ''}</div></div>
         ${got ? ICONS.check : ''}
       </div>`;
   }).join('');

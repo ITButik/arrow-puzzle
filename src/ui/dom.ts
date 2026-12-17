@@ -66,6 +66,12 @@ export function wait(ms: number): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
 }
 
+/** Format a number for display with thousands separators, e.g. 12500 -> "12,500". */
+export function fmt(n: number): string {
+  const s = String(Math.round(Math.abs(n)));
+  return (n < 0 ? '-' : '') + s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 /** Animate a number in an element from `from` to `to`. */
 export function countUp(el: HTMLElement, from: number, to: number, ms: number, onTick?: () => void): Promise<void> {
   return new Promise((resolve) => {
@@ -78,7 +84,7 @@ export function countUp(el: HTMLElement, from: number, to: number, ms: number, o
         last = v;
         onTick?.();
       }
-      el.textContent = String(v);
+      el.textContent = fmt(v);
       if (p < 1) requestAnimationFrame(frame);
       else resolve();
     };

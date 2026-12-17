@@ -13,11 +13,11 @@ export interface DayReward {
 }
 
 export const CALENDAR: DayReward[] = [
-  { coins: 50, label: '50 coins' },
+  { coins: 500, label: '500 coins' },
   { hints: 1, label: '1 hint' },
-  { coins: 100, label: '100 coins' },
-  { undos: 1, coins: 50, label: '1 undo + 50 coins' },
-  { coins: 150, label: '150 coins' },
+  { coins: 1000, label: '1,000 coins' },
+  { undos: 1, coins: 500, label: '1 undo + 500 coins' },
+  { coins: 1500, label: '1,500 coins' },
   { hints: 2, undos: 1, label: '2 hints + 1 undo' },
   { chest: 'epic', label: 'Epic kite chest' },
 ];
@@ -45,7 +45,7 @@ export function claimCalendar(save: SaveData, today: number): DayReward | null {
 // ---------- Streak flame ----------
 
 export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
-export const STREAK_SAVER_COST = 100;
+export const STREAK_SAVER_COST = 1000;
 
 /** Has the player completed a level today? */
 export function playedToday(save: SaveData, today: number): boolean {
@@ -94,7 +94,7 @@ export function recordPlay(save: SaveData, today: number): number | null {
 
 /** The daily challenge opens once long kites are known. */
 export const CHALLENGE_UNLOCK_LEVEL = 13;
-export const CHALLENGE_REWARD = 75;
+export const CHALLENGE_REWARD = 750;
 export const TROPHY_GOAL = 20;
 
 export function challengeUnlocked(save: SaveData): boolean {

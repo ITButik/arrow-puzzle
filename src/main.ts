@@ -38,7 +38,7 @@ import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './sa
 import { formatDay } from './meta/days';
 import { today } from './today';
 import { addBonusChest, chestButtonsReady, chestNext, closeChests, onChestRevealed, revealedChest, skipChestAnimation, startChests, tapChest } from './ui/chest';
-import { $, ICONS, countUp, flyIcon, toast, wait } from './ui/dom';
+import { $, ICONS, countUp, flyIcon, fmt, toast, wait } from './ui/dom';
 import { renderMap } from './ui/map';
 import { renderAlbum, renderCalendar, renderDaily, renderProfile, renderShop } from './ui/meta';
 import { pendingTutorial, showTutorial, stopTutorial } from './ui/tutorial';
@@ -161,7 +161,7 @@ function buildDom(): void {
           </div>
           <button class="btn" id="dev-go">Play this level</button>
           <button class="btn secondary" id="dev-unlock">Unlock up to this level</button>
-          <div class="line"><span>Coins: <b id="dev-coins">0</b></span><button class="btn secondary" id="dev-add-coins">+500</button></div>
+          <div class="line"><span>Coins: <b id="dev-coins">0</b></span><button class="btn secondary" id="dev-add-coins">+5,000</button></div>
           <div class="line"><span>Hints <b id="dev-hints">0</b> · Undos <b id="dev-undos">0</b></span><button class="btn secondary" id="dev-add-tools">+5 each</button></div>
           <div class="line"><span>Chests waiting: <b id="dev-chests">0</b></span><button class="btn secondary" id="dev-add-chests">+3</button></div>
           <div class="line"><span>Rewarded ads today: <b id="dev-ads">0</b></span></div>
@@ -206,7 +206,7 @@ function buildDom(): void {
         <h2>Out of hearts</h2>
         <p>The kites got tangled. Retrying is always free!</p>
         <button class="btn big ad-btn" id="failed-ad">${ICONS.play}<span>Watch an ad: +1 heart</span></button>
-        <button class="btn big green" id="failed-heart">${ICONS.heart}<span>Extra heart</span><span class="price">${EXTRA_HEART_COST}${ICONS.coin}</span></button>
+        <button class="btn big green" id="failed-heart">${ICONS.heart}<span>Extra heart</span><span class="price">${fmt(EXTRA_HEART_COST)}${ICONS.coin}</span></button>
         <button class="btn big" id="failed-retry">Retry</button>
         <button class="btn secondary" id="failed-map">Map</button>
       </div>
@@ -218,7 +218,7 @@ function buildDom(): void {
         <h2>Welcome gift!</h2>
         <p>A little something to start your kite journey.</p>
         <div class="gift-list">
-          <div>${ICONS.coin}<b>${START_GIFT.coins}</b> coins</div>
+          <div>${ICONS.coin}<b>${fmt(START_GIFT.coins)}</b> coins</div>
           <div>${ICONS.bulb}<b>${START_GIFT.hints}</b> hints</div>
           <div class="undo-icon">${ICONS.undo}<b>${START_GIFT.undos}</b> undos</div>
         </div>
@@ -264,7 +264,7 @@ function buildDom(): void {
         <div class="gift-icon">${ICONS.flame}</div>
         <h2>Your flame flickered</h2>
         <p id="streak-text"></p>
-        <button class="btn big green" id="streak-save">${ICONS.flame}<span>Keep my streak</span><span class="price">${STREAK_SAVER_COST}${ICONS.coin}</span></button>
+        <button class="btn big green" id="streak-save">${ICONS.flame}<span>Keep my streak</span><span class="price">${fmt(STREAK_SAVER_COST)}${ICONS.coin}</span></button>
         <button class="btn ad-btn" id="streak-ad">${ICONS.play}<span>Watch an ad to keep my streak</span></button>
         <button class="btn secondary" id="streak-fresh">Start a new streak</button>
       </div>
@@ -286,7 +286,7 @@ function buildDom(): void {
         <h2>Out of hints</h2>
         <p>A hint makes a kite glow that can safely fly right now.</p>
         <button class="btn big ad-btn" id="hint-ad">${ICONS.play}<span>Watch an ad: get 1 free hint</span></button>
-        <button class="btn big green" id="hint-coins"><span>Use a hint</span><span class="price">${HINT_COST}${ICONS.coin}</span></button>
+        <button class="btn big green" id="hint-coins"><span>Use a hint</span><span class="price">${fmt(HINT_COST)}${ICONS.coin}</span></button>
         <button class="btn secondary" id="hint-cancel">Not now</button>
       </div>
     </div>
@@ -309,7 +309,7 @@ function showScreen(name: ScreenName): void {
   screen = name;
   document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === name));
   closeOverlays();
-  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
+  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = fmt(save.coins)));
   if (name === 'map') showMap();
   if (name === 'dev') renderDev();
   if (name === 'settings') renderSettings();
@@ -324,7 +324,7 @@ function showScreen(name: ScreenName): void {
 }
 
 function refreshCoins(): void {
-  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = String(save.coins)));
+  document.querySelectorAll('.coins-pill span').forEach((el) => (el.textContent = fmt(save.coins)));
 }
 
 type OverlayName = 'pause' | 'complete' | 'failed' | 'gift' | 'tutorial' | 'chest' | 'calendar' | 'streak' | 'notify' | 'hint' | 'confirm';
@@ -386,7 +386,7 @@ function renderAdButtons(): void {
   const chest = revealedChest();
   show('#chest-ad', can && !!chest && !chest.bonus);
   show('#streak-ad', can);
-  if (doubleAmount > 0) $('#complete-ad span').textContent = `Watch an ad: double your coins (+${doubleAmount})`;
+  if (doubleAmount > 0) $('#complete-ad span').textContent = `Watch an ad: double your coins (+${fmt(doubleAmount)})`;
 }
 
 // Messages shown one after another (achievements, milestones).
@@ -404,7 +404,7 @@ async function queueToast(text: string): Promise<void> {
 }
 
 function announceAchievements(list: Achievement[]): void {
-  for (const a of list) void queueToast(`Achievement: ${a.name}${a.name.endsWith('!') ? '' : '!'} +${a.reward} coins`);
+  for (const a of list) void queueToast(`Achievement: ${a.name}${a.name.endsWith('!') ? '' : '!'} +${fmt(a.reward)} coins`);
 }
 
 // ---------- Map ----------
@@ -422,7 +422,7 @@ function renderChestBar(el: HTMLElement, filled: number, earned = false): void {
 function showMap(): void {
   renderMap({ onLevel: (n) => startLevel(n) });
   const t = today();
-  $('#map-coins span').textContent = String(save.coins);
+  $('#map-coins span').textContent = fmt(save.coins);
   $('#map-stars span').textContent = String(totalStars());
   const streak = visibleStreak(save, t);
   $('#map-streak span').textContent = String(streak);
@@ -510,7 +510,7 @@ function openChests(from: 'map' | 'complete' | 'album'): void {
     refreshCoins();
     if (chestReturn === 'complete') {
       $('#complete-chest').style.display = 'none';
-      $('#complete-coins').textContent = String(save.coins);
+      $('#complete-coins').textContent = fmt(save.coins);
       showOverlay('complete');
     } else if (chestReturn === 'album') {
       renderAlbumScreen();
@@ -557,8 +557,8 @@ function renderShopScreen(): void {
       artBox.innerHTML = '';
       artBox.appendChild(art);
       $('#confirm-title').textContent = `Buy ${item.name}?`;
-      $('#confirm-text').textContent = `This ${item.kind} costs ${item.price} coins. You have ${save.coins}, so you'll have ${save.coins - item.price} left.`;
-      $('#confirm-yes').innerHTML = `<span>Buy</span><span class="price">${item.price}${ICONS.coin}</span>`;
+      $('#confirm-text').textContent = `This ${item.kind} costs ${fmt(item.price)} coins. You have ${fmt(save.coins)}, so you'll have ${fmt(save.coins - item.price)} left.`;
+      $('#confirm-yes').innerHTML = `<span>Buy</span><span class="price">${fmt(item.price)}${ICONS.coin}</span>`;
       confirmYes = buy;
       showOverlay('confirm');
     },
@@ -742,12 +742,12 @@ function renderHearts(breakIndex = -1): void {
 }
 
 function renderTools(): void {
-  $('#game-coins span').textContent = String(save.coins);
+  $('#game-coins span').textContent = fmt(save.coins);
   const hb = $('#hint-badge');
-  hb.innerHTML = save.hints > 0 ? String(save.hints) : `${HINT_COST}${ICONS.coin}`;
+  hb.innerHTML = save.hints > 0 ? String(save.hints) : `${fmt(HINT_COST)}${ICONS.coin}`;
   hb.classList.toggle('price', save.hints === 0);
   const ub = $('#undo-badge');
-  ub.innerHTML = save.undos > 0 ? String(save.undos) : `${UNDO_COST}${ICONS.coin}`;
+  ub.innerHTML = save.undos > 0 ? String(save.undos) : `${fmt(UNDO_COST)}${ICONS.coin}`;
   ub.classList.toggle('price', save.undos === 0);
   const canUndo = !!play && !play.ended && play.history.length > 0;
   $('#tool-undo').classList.toggle('disabled', !canUndo);
@@ -890,7 +890,7 @@ function useHint(): void {
   if (save.hints > 0) save.hints--;
   else {
     // Out of free hints: let the player choose coins or a rewarded ad.
-    if (!canOfferAd() && save.coins < HINT_COST) return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+    if (!canOfferAd() && save.coins < HINT_COST) return toast(`A hint costs ${fmt(HINT_COST)} coins. Finish levels to earn more!`);
     $('#hint-coins').classList.toggle('disabled', save.coins < HINT_COST);
     showOverlay('hint');
     return;
@@ -899,7 +899,7 @@ function useHint(): void {
 }
 
 function buyHintWithCoins(): void {
-  if (save.coins < HINT_COST) return toast(`A hint costs ${HINT_COST} coins. Finish levels to earn more!`);
+  if (save.coins < HINT_COST) return toast(`A hint costs ${fmt(HINT_COST)} coins. Finish levels to earn more!`);
   save.coins -= HINT_COST;
   closeOverlays();
   giveHint();
@@ -951,7 +951,7 @@ function useUndo(): void {
   if (!last) return toast('Nothing to undo yet.');
   if (save.undos > 0) save.undos--;
   else if (save.coins >= UNDO_COST) save.coins -= UNDO_COST;
-  else return toast(`Undo costs ${UNDO_COST} coins. Finish levels to earn more!`);
+  else return toast(`Undo costs ${fmt(UNDO_COST)} coins. Finish levels to earn more!`);
   save.stats.undosUsed++;
   play.history.pop();
   if (last.type === 'release') {
@@ -1076,7 +1076,7 @@ async function winLevel(): Promise<void> {
   totalEl.textContent = String(oldTotalStars);
   const starBox = $('#complete-stars');
   starBox.innerHTML = [0, 1, 2].map((i) => `<div class="big-star" data-i="${i}">${ICONS.starEmpty}</div>`).join('');
-  $('#complete-rewards').innerHTML = lines.map(([label, v]) => `<div class="reward-line"><span>${label}</span><b>${v ? `+${v}` : ''}</b></div>`).join('');
+  $('#complete-rewards').innerHTML = lines.map(([label, v]) => `<div class="reward-line"><span>${label}</span><b>${v ? `+${fmt(v)}` : ''}</b></div>`).join('');
   const coinEl = $('#complete-coins');
   coinEl.textContent = String(oldCoins);
   const bar = $('#complete-chestbar');
@@ -1197,7 +1197,7 @@ async function afterComplete(next: () => void): Promise<void> {
 
 function buyExtraHeart(): void {
   if (!play || !play.ended || play.hearts > 0) return;
-  if (save.coins < EXTRA_HEART_COST) return toast(`You need ${EXTRA_HEART_COST} coins. Retry is always free!`);
+  if (save.coins < EXTRA_HEART_COST) return toast(`You need ${fmt(EXTRA_HEART_COST)} coins. Retry is always free!`);
   save.coins -= EXTRA_HEART_COST;
   play.hearts = 1;
   play.ended = false;
@@ -1314,7 +1314,7 @@ function onVersionTap(): void {
 function renderDev(): void {
   devLevel = Math.min(Math.max(1, devLevel), MAX_LEVEL);
   $('#dev-level').textContent = String(devLevel);
-  $('#dev-coins').textContent = String(save.coins);
+  $('#dev-coins').textContent = fmt(save.coins);
   $('#dev-hints').textContent = String(save.hints);
   $('#dev-undos').textContent = String(save.undos);
   $('#dev-chests').textContent = String(save.chests.length);
@@ -1516,7 +1516,7 @@ function wire(): void {
     if (screen === 'map') showMap();
   });
   on('#streak-save', () => {
-    if (save.coins < STREAK_SAVER_COST) return toast(`You need ${STREAK_SAVER_COST} coins.`);
+    if (save.coins < STREAK_SAVER_COST) return toast(`You need ${fmt(STREAK_SAVER_COST)} coins.`);
     save.coins -= STREAK_SAVER_COST;
     useStreakSaver(save, today());
     void persist();
@@ -1562,7 +1562,7 @@ function wire(): void {
     renderDev();
   });
   on('#dev-add-coins', () => {
-    save.coins += 500;
+    save.coins += 5000;
     void persist();
     renderDev();
   });

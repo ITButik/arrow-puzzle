@@ -15,7 +15,7 @@ export const EVENT_LEVELS = 15;
 /** Festivals open once the player knows the basics. */
 export const EVENT_UNLOCK_LEVEL = 8;
 /** Coins for each festival level. */
-export const EVENT_LEVEL_COINS = 30;
+export const EVENT_LEVEL_COINS = 300;
 
 export interface Milestone {
   /** Festival levels done to reach it. */
@@ -30,9 +30,9 @@ export interface Milestone {
 }
 
 export const MILESTONES: Milestone[] = [
-  { at: 5, coins: 150, kite: 0 },
-  { at: 10, coins: 250, kite: 1, chest: true },
-  { at: 15, coins: 400, kite: 2, sky: true },
+  { at: 5, coins: 1500, kite: 0 },
+  { at: 10, coins: 2500, kite: 1, chest: true },
+  { at: 15, coins: 4000, kite: 2, sky: true },
 ];
 
 export interface Festival {
@@ -199,7 +199,7 @@ export function recordEventWin(save: SaveData, ev: ActiveEvent, index: number): 
   const p = { ...eventProgress(save, ev.id) };
   const first = index === p.done;
   if (first) p.done = Math.min(EVENT_LEVELS, p.done + 1);
-  const coins = first ? EVENT_LEVEL_COINS : 10;
+  const coins = first ? EVENT_LEVEL_COINS : 100;
   save.coins += coins;
   save.stats.coinsEarned += coins;
   const rewards: EventReward[] = [];

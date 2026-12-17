@@ -30,6 +30,9 @@ so you can check you have the newest build.
 - **Daily challenge:** the last 7 days are shown at the top; tap any of them (or a date in the calendar) to play
   that day's puzzle. Missed days still give the coins and count for that month's trophy. Finished days can be
   played again for fun.
+- **Bigger coin numbers:** every coin amount is now 10× bigger, rewards and prices alike (hint 600, undo 400,
+  extra heart 800, finishing a level 100+). Your saved coins were multiplied by 10 too, so you can buy exactly
+  as much as before. Big numbers show with commas, e.g. 12,500.
 - **Chests:** tap anywhere while a chest opens to skip the animation; the X closes the chest screen any time
   (chests you haven't opened stay waiting for later).
 
@@ -63,7 +66,7 @@ Ads need an internet connection; without one the ad buttons simply don't appear 
 - **Privacy / consent**: in regions where the law requires it (for example the EU/UK), Google's consent form
   appears on first start. Settings → **Privacy options** lets you change your choice.
 - **Rewarded ads** (always your choice, the button says exactly what you get):
-  - **Hint** button when you have no free hints left → "Watch an ad: get 1 free hint" (or pay 60 coins)
+  - **Hint** button when you have no free hints left → "Watch an ad: get 1 free hint" (or pay 600 coins)
   - "Out of hearts" screen → "Watch an ad: +1 heart" (once per attempt)
   - Level complete → "Watch an ad: double your coins"
   - After opening a chest → "Watch an ad to open a second chest of the same type"
@@ -79,11 +82,11 @@ Phase 2: stars, combos, coins, hint, undo, sounds, city map. Phase 3:
 - **Daily rewards** (calendar button on the map): a reward every day for 7 days; day 7 is an Epic kite chest.
   Missing a day never resets it.
 - **Streak flame** (top left of the map): finish at least 1 level a day to grow it. Milestones at 3, 7, 14, 30,
-  60 and 100 days give a chest. If you miss one day, you can keep your streak once a week for 100 coins.
+  60 and 100 days give a chest. If you miss one day, you can keep your streak once a week for 1,000 coins.
 - **Chests**: a level chest every 5 new levels (the bar above the Play button), a star chest every 30 stars,
   and a big city chest when you finish a city. Tap the chest to open it and see the kites inside.
 - **Kite album**: 60 kites in 10 sets. Duplicates turn into coins. After 10 chests without an Epic kite,
-  the next chest always has one (the album shows the count). A complete set gives 500 coins and a new kite skin.
+  the next chest always has one (the album shows the count). A complete set gives 5,000 coins and a new kite skin.
 - **Shop**: kite skins and sky themes, for coins only. They only change how the game looks.
 - **Daily challenge** (unlocks at level 13): one special puzzle a day, the same for everyone. Finish 20 in a month
   to win that month's trophy kite. The calendar shows your stars for each day.

@@ -6,7 +6,7 @@ import { RARITY_INFO } from '../meta/catalog';
 import { CHEST_INFO, chestsUntilEpic, openChest } from '../meta/chests';
 import { checkAchievements, type Achievement } from '../meta/achievements';
 import { persist, save, type ChestType } from '../save';
-import { $, ICONS } from './dom';
+import { $, ICONS, fmt } from './dom';
 
 export function chestSvg(color: string): string {
   return `<svg viewBox="0 0 120 100" class="chest-svg">
@@ -158,7 +158,7 @@ export async function tapChest(): Promise<void> {
     el.innerHTML = `<div class="kcard-art"></div>
       <div class="kcard-name">${card.kite.name}</div>
       <div class="kcard-rarity">${rarity.label}</div>
-      ${card.isNew ? '<div class="kcard-tag new">NEW!</div>' : `<div class="kcard-tag dup">+${card.coins}${ICONS.coin}</div>`}`;
+      ${card.isNew ? '<div class="kcard-tag new">NEW!</div>' : `<div class="kcard-tag dup">+${fmt(card.coins)}${ICONS.coin}</div>`}`;
     el.querySelector('.kcard-art')!.appendChild(kiteThumbnail(card.kite.design, 54));
     if (skipping) el.classList.remove('reveal');
     cards.appendChild(el);
@@ -171,7 +171,7 @@ export async function tapChest(): Promise<void> {
     if (myRun !== run) return;
   }
   $('#chest-hint').textContent = '';
-  $('#chest-coins').innerHTML = `${ICONS.coin}<span>+${result.coins} coins</span>`;
+  $('#chest-coins').innerHTML = `${ICONS.coin}<span>+${fmt(result.coins)} coins</span>`;
   audio.coinTick();
   const left = chestsUntilEpic(save);
   $('#chest-pity').textContent = left === 1 ? 'Your next chest has a guaranteed Epic kite!' : `Epic kite guaranteed within ${left} chests`;

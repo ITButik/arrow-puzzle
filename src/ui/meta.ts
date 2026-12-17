@@ -20,7 +20,7 @@ import {
 import { daysInMonth, firstDayOfMonth, formatDay, monthKeyOf } from '../meta/days';
 import { persist, save, totalStars } from '../save';
 import { today } from '../today';
-import { ICONS, toast } from './dom';
+import { ICONS, fmt, toast } from './dom';
 
 const SILHOUETTE: KiteDesign = { light: '#d9cfe3', dark: '#b9abc8', accent: '#d9cfe3', pattern: 'plain' };
 
@@ -75,8 +75,8 @@ export function renderAlbum(root: HTMLElement, cb: AlbumCallbacks): void {
     const footer = claimed
       ? `<div class="muted">${ICONS.check}<span>Set complete! "${set.name} Set" kite skin unlocked in the Shop.</span></div>`
       : complete
-        ? `<button class="btn green" data-claim="${set.id}">Claim ${set.reward}${ICONS.coin} + kite skin</button>`
-        : `<div class="muted">Complete the set: ${set.reward} coins + a special kite skin.</div>`;
+        ? `<button class="btn green" data-claim="${set.id}">Claim ${fmt(set.reward)}${ICONS.coin} + kite skin</button>`
+        : `<div class="muted">Complete the set: ${fmt(set.reward)} coins + a special kite skin.</div>`;
     html += `<div class="panel set-panel">
         <div class="line"><h3>${set.name} set</h3><b>${p.owned} / ${p.total}</b></div>
         <div class="kite-grid">${cards}</div>
@@ -201,7 +201,7 @@ export function renderShop(root: HTMLElement, cb: ShopCallbacks): void {
       else if (fromSet) action = `<div class="muted small">Complete the ${SETS.find((s) => s.id === fromSet)?.name} set</div>`;
       else if (!isSkin && (item as SkyTheme).festival) action = `<div class="muted small">Prize of the ${(item as SkyTheme).festival}</div>`;
       else
-        action = `<button class="btn small green ${save.coins < item.price ? 'disabled' : ''}" data-buy="${item.id}">${item.price}${ICONS.coin}</button>`;
+        action = `<button class="btn small green ${save.coins < item.price ? 'disabled' : ''}" data-buy="${item.id}">${fmt(item.price)}${ICONS.coin}</button>`;
       const prize = !owned && (fromSet || (!isSkin && (item as SkyTheme).festival));
       return `<div class="shop-item ${equipped ? 'equipped' : ''} ${prize ? 'locked' : ''}" data-item="${item.id}">
           <div class="shop-art">${isSkin ? '' : skyPreview(item as SkyTheme)}</div>
@@ -238,7 +238,7 @@ export function renderShop(root: HTMLElement, cb: ShopCallbacks): void {
       const id = el.dataset.buy!;
       const item = (shopTab === 'skins' ? SKINS : SKIES).find((s) => s.id === id)!;
       if (save.coins < item.price) {
-        cb.changed(`You need ${item.price - save.coins} more coins. Finish levels to earn more!`, []);
+        cb.changed(`You need ${fmt(item.price - save.coins)} more coins. Finish levels to earn more!`, []);
         return;
       }
       const isSkin = shopTab === 'skins';
@@ -359,7 +359,7 @@ export function renderDaily(root: HTMLElement, selected: number, onSelect: (day:
         done
           ? `<div class="done-line">${ICONS.check}<b>Completed!</b></div>
              <button class="btn secondary" id="daily-play">Play again for fun</button>`
-          : `<button class="btn big green" id="daily-play">Play · +${CHALLENGE_REWARD}${ICONS.coin}</button>`
+          : `<button class="btn big green" id="daily-play">Play · +${fmt(CHALLENGE_REWARD)}${ICONS.coin}</button>`
       }
     </div>
     <div class="panel">
@@ -456,7 +456,7 @@ export function renderProfile(root: HTMLElement): void {
         return `<div class="ach ${got ? 'got' : ''}">
             <div class="ach-badge">${BADGE_ICON[a.icon]}</div>
             <div class="ach-text"><b>${a.name}</b><span>${a.description}</span></div>
-            <div class="ach-reward">${got ? ICONS.check : `${a.reward}${ICONS.coin}`}</div>
+            <div class="ach-reward">${got ? ICONS.check : `${fmt(a.reward)}${ICONS.coin}`}</div>
           </div>`;
       }).join('')}</div>
     </div>`;

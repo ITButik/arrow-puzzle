@@ -17,7 +17,7 @@ describe('stars and coins', () => {
   });
 
   it('replays give a small reward', () => {
-    expect(coinsFor({ stars: 3, kind: 'spike', firstClear: false, comboBonus: 0 }).total).toBe(5);
+    expect(coinsFor({ stars: 3, kind: 'spike', firstClear: false, comboBonus: 0 }).total).toBe(50);
   });
 });
 
@@ -29,11 +29,21 @@ describe('save migration', () => {
     expect(s.undos).toBe(3);
   });
 
+  it('multiplies old coin balances by 10 when upgrading to save version 6', () => {
+    const v5 = { ...defaultSave(), version: 5, coins: 1234, stats: { ...defaultSave().stats, coinsEarned: 4321 } };
+    const s = migrate(JSON.parse(JSON.stringify(v5)));
+    expect(s.version).toBe(SAVE_VERSION);
+    expect(s.coins).toBe(12340);
+    expect(s.stats.coinsEarned).toBe(43210);
+    // A save that is already on version 6 is not multiplied again.
+    expect(migrate(JSON.parse(JSON.stringify(s))).coins).toBe(12340);
+  });
+
   it('upgrades a version 1 save without losing progress', () => {
     const s = migrate({ version: 1, unlockedLevel: 8, currentLevel: 8, coins: 500, dayOffset: 2, stats: { kitesReleased: 40, levelsCompleted: 7 } });
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.unlockedLevel).toBe(8);
-    expect(s.coins).toBe(700);
+    expect(s.coins).toBe(7000); // old 500 coins x10, plus the 2,000 start gift
     expect(s.hints).toBe(3);
     expect(s.stars[7]).toBe(1);
     expect(s.stars[8]).toBeUndefined();

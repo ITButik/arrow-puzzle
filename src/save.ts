@@ -3,10 +3,10 @@
 import { Preferences } from '@capacitor/preferences';
 
 const SAVE_KEY = 'kiterush.save';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** Start-of-game gift so new players can try the tools. */
-export const START_GIFT = { coins: 200, hints: 3, undos: 3 };
+export const START_GIFT = { coins: 2000, hints: 3, undos: 3 };
 
 export interface Settings {
   sound: boolean;
@@ -183,10 +183,16 @@ export function migrate(raw: unknown): SaveData {
   if (!save.skins.includes('classic')) save.skins.unshift('classic');
   if (!save.skies.includes('city')) save.skies.unshift('city');
 
+  if (version < 6) {
+    // Version 6 multiplied every coin amount by 10. Old balances are
+    // multiplied too, so players keep exactly the same buying power.
+    save.coins = int(save.coins, 0, 0) * 10;
+    save.stats.coinsEarned = int(save.stats.coinsEarned, 0, 0) * 10;
+  }
   if (version < 2) {
     // Version 1 had no stars, hints or undos. Give the start gift and
     // 1 star for every level already completed.
-    save.coins = int(old.coins, 0, 0) + START_GIFT.coins;
+    save.coins += START_GIFT.coins;
     save.hints = START_GIFT.hints;
     save.undos = START_GIFT.undos;
     save.giftShown = false;

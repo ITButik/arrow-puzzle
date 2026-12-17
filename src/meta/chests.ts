@@ -16,11 +16,11 @@ export interface ChestInfo {
 }
 
 export const CHEST_INFO: Record<ChestType, ChestInfo> = {
-  level: { name: 'Level chest', cards: 2, coins: 25, guarantee: null, color: '#c98a4b' },
-  star: { name: 'Star chest', cards: 3, coins: 60, guarantee: null, color: '#e0a800' },
-  city: { name: 'City chest', cards: 5, coins: 200, guarantee: 'rare', color: '#7b61ff' },
-  epic: { name: 'Epic kite chest', cards: 3, coins: 50, guarantee: 'epic', color: '#9b5de5' },
-  streak: { name: 'Streak chest', cards: 3, coins: 80, guarantee: 'rare', color: '#ff6b3d' },
+  level: { name: 'Level chest', cards: 2, coins: 250, guarantee: null, color: '#c98a4b' },
+  star: { name: 'Star chest', cards: 3, coins: 600, guarantee: null, color: '#e0a800' },
+  city: { name: 'City chest', cards: 5, coins: 2000, guarantee: 'rare', color: '#7b61ff' },
+  epic: { name: 'Epic kite chest', cards: 3, coins: 500, guarantee: 'epic', color: '#9b5de5' },
+  streak: { name: 'Streak chest', cards: 3, coins: 800, guarantee: 'rare', color: '#ff6b3d' },
 };
 
 const ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];

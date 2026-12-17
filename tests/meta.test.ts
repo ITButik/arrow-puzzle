@@ -149,7 +149,7 @@ describe('save version 3', () => {
     const v2 = { version: 2, unlockedLevel: 30, currentLevel: 30, coins: 900, hints: 1, undos: 2, stars: { 1: 3, 2: 2 }, settings: { sound: false, music: true, haptics: true }, giftShown: true };
     const s = migrate(v2);
     expect(s.version).toBe(SAVE_VERSION);
-    expect(s.coins).toBe(900);
+    expect(s.coins).toBe(9000); // coins were multiplied by 10 in save version 6
     expect(s.settings.sound).toBe(false);
     expect(s.chests).toEqual(['level']);
     expect(s.tutorials).toContain('long');

@@ -58,12 +58,14 @@ The generator must understand every mechanic so solvability is always guaranteed
 **Currency: Coins.** Earned from levels (more for 3 stars, combos and hard levels), daily rewards, chests and achievements.
 
 **Coins buy:**
-- **Hint** (highlights a kite that can safely fly now): 60 coins
-- **Undo** (brings back the last kite, refunds the heart if it was a mistake): 40 coins
-- **Extra heart** on fail: 80 coins
+- **Hint** (highlights a kite that can safely fly now): 600 coins
+- **Undo** (brings back the last kite, refunds the heart if it was a mistake): 400 coins
+- **Extra heart** on fail: 800 coins
 - **Kite skins** and **sky themes** in the Shop (cosmetic only)
 
-**Start-of-game gift:** 3 free hints, 3 free undos and 200 coins, so new players experience the tools.
+**Start-of-game gift:** 3 free hints, 3 free undos and 2,000 coins, so new players experience the tools.
+
+(All coin amounts were multiplied by 10 at the owner's request in December 2026, so rewards feel bigger; earnings and prices were scaled together.)
 
 **1. City journey (main map)**
 - The level map is a journey across cities, 20 levels each: Jaipur → Ahmedabad → Varanasi → Mumbai → Kolkata → Delhi → then world cities (Rio, Tokyo, Paris, New York, Cairo, Sydney...).

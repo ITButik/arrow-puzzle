@@ -28,10 +28,10 @@ export interface KiteSet {
 }
 
 export const RARITY_INFO: Record<Rarity, { label: string; color: string; duplicateCoins: number; chance: number }> = {
-  common: { label: 'Common', color: '#8a9bb0', duplicateCoins: 5, chance: 0.7 },
-  rare: { label: 'Rare', color: '#3e8ef7', duplicateCoins: 15, chance: 0.22 },
-  epic: { label: 'Epic', color: '#9b5de5', duplicateCoins: 40, chance: 0.07 },
-  legendary: { label: 'Legendary', color: '#f5a524', duplicateCoins: 100, chance: 0.01 },
+  common: { label: 'Common', color: '#8a9bb0', duplicateCoins: 50, chance: 0.7 },
+  rare: { label: 'Rare', color: '#3e8ef7', duplicateCoins: 150, chance: 0.22 },
+  epic: { label: 'Epic', color: '#9b5de5', duplicateCoins: 400, chance: 0.07 },
+  legendary: { label: 'Legendary', color: '#f5a524', duplicateCoins: 1000, chance: 0.01 },
 };
 
 type Row = [name: string, rarity: Rarity, light: string, dark: string, accent: string, pattern: Pattern];
@@ -161,7 +161,7 @@ const SET_DATA: { id: string; name: string; rows: Row[] }[] = [
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 
-export const SETS: KiteSet[] = SET_DATA.map((s) => ({ id: s.id, name: s.name, reward: 500, skin: `set-${s.id}` }));
+export const SETS: KiteSet[] = SET_DATA.map((s) => ({ id: s.id, name: s.name, reward: 5000, skin: `set-${s.id}` }));
 
 export const KITES: CollectibleKite[] = SET_DATA.flatMap((s) =>
   s.rows.map(([name, rarity, light, dark, accent, pattern]) => ({
@@ -279,7 +279,7 @@ export const SKINS: Skin[] = [
   {
     id: 'sunset',
     name: 'Sunset',
-    price: 800,
+    price: 8000,
     palette: plainPalette(
       [
         ['#ff7a59', '#c2410c'],
@@ -296,7 +296,7 @@ export const SKINS: Skin[] = [
   {
     id: 'candy',
     name: 'Candy',
-    price: 1200,
+    price: 12000,
     palette: plainPalette(
       [
         ['#ff9ad5', '#e0479e'],
@@ -312,7 +312,7 @@ export const SKINS: Skin[] = [
   {
     id: 'royal',
     name: 'Royal',
-    price: 1500,
+    price: 15000,
     palette: plainPalette(
       [
         ['#7c3aed', '#3b0764'],
@@ -329,7 +329,7 @@ export const SKINS: Skin[] = [
   {
     id: 'neon',
     name: 'Neon',
-    price: 2000,
+    price: 20000,
     palette: plainPalette(
       [
         ['#39ff14', '#0a8f00'],
@@ -370,10 +370,10 @@ export interface SkyTheme {
 
 export const SKIES: SkyTheme[] = [
   { id: 'city', name: 'City Sky', price: 0, colors: null },
-  { id: 'sunset', name: 'Sunset', price: 600, colors: ['#5b4b9a', '#f08a5d', '#ffd29d'] },
-  { id: 'monsoon', name: 'Monsoon', price: 800, colors: ['#4b6274', '#8fb3bf', '#d9e4dd'] },
-  { id: 'night', name: 'Starry Night', price: 1000, colors: ['#0b1437', '#24366b', '#5b5f97'], stars: true },
-  { id: 'festival', name: 'Festival', price: 1200, colors: ['#ff6fa5', '#ffb36b', '#fff0a8'] },
+  { id: 'sunset', name: 'Sunset', price: 6000, colors: ['#5b4b9a', '#f08a5d', '#ffd29d'] },
+  { id: 'monsoon', name: 'Monsoon', price: 8000, colors: ['#4b6274', '#8fb3bf', '#d9e4dd'] },
+  { id: 'night', name: 'Starry Night', price: 10000, colors: ['#0b1437', '#24366b', '#5b5f97'], stars: true },
+  { id: 'festival', name: 'Festival', price: 12000, colors: ['#ff6fa5', '#ffb36b', '#fff0a8'] },
   // Festival rewards
   { id: 'ev-winter', name: 'Snowy Night', price: 0, colors: ['#0f1f4d', '#33508f', '#8aa6d6'], stars: true, festival: 'Winter Lights' },
   { id: 'ev-uttarayan', name: 'Kite Day', price: 0, colors: ['#1597d6', '#7fd0f0', '#fff1a8'], festival: 'Uttarayan Kite Festival' },
