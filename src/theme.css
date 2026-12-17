@@ -287,8 +287,7 @@
   border-color: rgba(233, 30, 99, 0.18);
   box-shadow: 0 4px 12px rgba(20, 60, 110, 0.14), inset 0 1px 0 #fff;
 }
-.card .chest-bar,
-.pill.total-stars {
+.card .chest-bar {
   background: var(--glass-inner);
   box-shadow: none;
 }
@@ -345,11 +344,7 @@
   width: 46px;
   height: 46px;
 }
-/* The star total moves to the left so the close button has the right corner. */
-.pill.total-stars {
-  align-self: flex-start;
-  margin: -14px 0 -6px -4px;
-}
+
 
 /* Chest opening: warm sun rays behind the chest. */
 #ov-chest {
@@ -512,4 +507,105 @@ body.lite {
 }
 body.lite .panel {
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.92), rgba(255, 248, 230, 0.85));
+}
+
+/* Level complete: the coins this level earned, where they came from, and the two chest goals. */
+.earned {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 2px 0 0;
+}
+.earned > svg {
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 3px 6px rgba(200, 120, 0, 0.35));
+}
+.earned-num {
+  font-size: 58px;
+  font-weight: 900;
+  line-height: 1.05;
+  background: linear-gradient(90deg, #ff7a1a, #e91e63);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.earned .x2 {
+  background: linear-gradient(90deg, #7c4dff, #5b6ee1);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  animation: star-pop 0.4s cubic-bezier(0.2, 1.8, 0.5, 1);
+}
+.earn-chips,
+.goal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.earn-chip {
+  background: rgba(255, 236, 214, 0.9);
+  border: 1px solid rgba(255, 190, 140, 0.6);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--ink);
+}
+.earn-chip b {
+  color: var(--plus);
+  margin-left: 5px;
+}
+.goal-chips {
+  flex-wrap: nowrap;
+  margin: 4px 0 2px;
+}
+.goal-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(255, 190, 140, 0.7);
+  border-radius: 999px;
+  padding: 6px 12px 6px 8px;
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--ink);
+  box-shadow: 0 3px 8px rgba(200, 100, 60, 0.12);
+  transition: background 0.3s, border-color 0.3s;
+}
+.goal-chip svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.goal-bar {
+  width: 52px;
+  height: 8px;
+  border-radius: 8px;
+  background: rgba(120, 80, 110, 0.15);
+  overflow: hidden;
+}
+.goal-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #ffc83d, #ff9a1a);
+  transition: width 0.35s ease-out;
+}
+.goal-chip.lv .goal-bar i {
+  background: linear-gradient(90deg, #ff7a1a, #e91e63);
+}
+.goal-chip.full {
+  border-color: #2bb5a0;
+  background: linear-gradient(180deg, #e9fffa, #cff5ec);
+}
+@media (max-width: 360px) {
+  .earned-num { font-size: 48px; }
+  .goal-bar { width: 38px; }
+  .goal-chip { padding: 5px 10px 5px 7px; font-size: 13px; }
 }

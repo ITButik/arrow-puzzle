@@ -30,6 +30,11 @@ so you can check you have the newest build.
 - **Daily challenge:** the last 7 days are shown at the top; tap any of them (or a date in the calendar) to play
   that day's puzzle. Missed days still give the coins and count for that month's trophy. Finished days can be
   played again for fun.
+- **Level complete, simpler:** the big number is the coins this level earned (e.g. **+350**), with small chips
+  saying where they came from (Level, stars, Combo, Achievements). Below them, two chips show your chest goals:
+  stars towards the next Star chest (e.g. 26/30) and levels towards the next Level chest (4/5); a chip turns teal
+  when that chest is earned. The ad button says exactly what you get ("+350 more coins"); after it the number
+  grows and shows "×2".
 - **Bigger coin numbers:** every coin amount is now 10× bigger, rewards and prices alike (hint 600, undo 400,
   extra heart 800, finishing a level 100+). Your saved coins were multiplied by 10 too, so you can buy exactly
   as much as before. Big numbers show with commas, e.g. 12,500.

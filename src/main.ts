@@ -32,7 +32,7 @@ import {
   visibleStreak,
 } from './meta/daily';
 import { interstitialAllowed, noteLevelCompleted, recordInterstitial, recordRewarded, rewardedLeftToday, REWARDED_DAILY_CAP } from './meta/adRules';
-import { LEVELS_PER_LEVEL_CHEST, afterWin, grantCityChests, type WinOutcome } from './meta/progress';
+import { LEVELS_PER_LEVEL_CHEST, STARS_PER_STAR_CHEST, afterWin, grantCityChests, type WinOutcome } from './meta/progress';
 import { cancelReminders, requestNotificationPermission, scheduleReminders } from './notifications';
 import { loadSave, persist, resetSave, save, totalStars, START_GIFT } from './save';
 import { formatDay } from './meta/days';
@@ -187,15 +187,17 @@ function buildDom(): void {
 
     <div class="overlay" id="ov-complete">
       <div class="card">
-        <div class="pill total-stars" id="complete-total">${ICONS.star}<span>0</span></div>
         <h2 id="complete-title">Level complete!</h2>
         <div class="big-stars" id="complete-stars"></div>
-        <div class="rewards" id="complete-rewards"></div>
-        <div class="coin-total">${ICONS.coin}<span id="complete-coins">0</span></div>
-        <div class="chest-bar in-card" id="complete-chestbar">${ICONS.chest}<div class="segments"></div><span></span></div>
+        <div class="earned" id="complete-earned">${ICONS.coin}<span class="earned-num">+<span id="complete-coins">0</span></span><b class="x2" id="complete-x2">×2</b></div>
+        <div class="earn-chips" id="complete-rewards"></div>
+        <div class="goal-chips" id="complete-goals">
+          <div class="goal-chip" id="complete-goal-stars">${ICONS.star}<div class="goal-bar"><i></i></div><span></span></div>
+          <div class="goal-chip lv" id="complete-goal-chest">${ICONS.chest}<div class="goal-bar"><i></i></div><span></span></div>
+        </div>
         <p id="complete-text"></p>
         <button class="btn green" id="complete-chest">${ICONS.chest}<span>Open chest</span></button>
-        <button class="btn ad-btn" id="complete-ad">${ICONS.play}<span>Watch an ad to double your coins</span></button>
+        <button class="btn ad-btn" id="complete-ad">${ICONS.play}<span>Watch an ad: more coins</span></button>
         <button class="btn big green" id="complete-next">Next level</button>
         <button class="btn secondary" id="complete-map">Map</button>
       </div>
@@ -374,6 +376,8 @@ async function watchAd(): Promise<boolean> {
 }
 
 let doubleAmount = 0;
+/** Coins shown as the big number on the level-complete card. */
+let completeEarned = 0;
 let watchedRewardedHere = false;
 
 /** Show or hide each "watch an ad" button depending on where the player is. */
@@ -386,7 +390,7 @@ function renderAdButtons(): void {
   const chest = revealedChest();
   show('#chest-ad', can && !!chest && !chest.bonus);
   show('#streak-ad', can);
-  if (doubleAmount > 0) $('#complete-ad span').textContent = `Watch an ad: double your coins (+${fmt(doubleAmount)})`;
+  if (doubleAmount > 0) $('#complete-ad span').textContent = `Watch an ad: +${fmt(doubleAmount)} more coins`;
 }
 
 // Messages shown one after another (achievements, milestones).
@@ -510,7 +514,6 @@ function openChests(from: 'map' | 'complete' | 'album'): void {
     refreshCoins();
     if (chestReturn === 'complete') {
       $('#complete-chest').style.display = 'none';
-      $('#complete-coins').textContent = fmt(save.coins);
       showOverlay('complete');
     } else if (chestReturn === 'album') {
       renderAlbumScreen();
@@ -992,7 +995,6 @@ async function winLevel(): Promise<void> {
   let festivalText = '';
   const festivalChests: ('epic')[] = [];
   const oldTotalStars = totalStars();
-  const oldCoins = save.coins;
   const lines: [string, number][] = [];
   let trophyMonth: string | null = null;
   let earned = 0;
@@ -1023,9 +1025,10 @@ async function winLevel(): Promise<void> {
       earned += state.comboBonus;
     }
     const won: string[] = [];
+    // Prize coins are not part of "double your coins".
+    const prizeCoins = res.rewards.reduce((sum, r) => sum + r.coins, 0);
+    if (prizeCoins) lines.push(['Prize', prizeCoins]);
     for (const r of res.rewards) {
-      // Prize coins are not part of "double your coins".
-      lines.push([r.kite ? `Prize: ${r.kite.name}` : 'Festival prize', r.coins]);
       if (r.kite) won.push(`the ${r.kite.name} kite`);
       if (r.chest) festivalChests.push('epic');
       if (r.sky) won.push(`the "${SKY_BY_ID.get(r.sky)?.name}" sky theme`);
@@ -1050,7 +1053,8 @@ async function winLevel(): Promise<void> {
   save.stats.bestThreeStarStreak = Math.max(save.stats.bestThreeStarStreak, save.stats.threeStarStreak);
   const outcome: WinOutcome = afterWin(save, { firstClear, kind, kites: state.totalKites, today: today() });
   outcome.chestsEarned.push(...festivalChests);
-  for (const a of outcome.achievements) lines.push([a.name, a.reward]);
+  const achievementCoins = outcome.achievements.reduce((sum, a) => sum + a.reward, 0);
+  if (achievementCoins) lines.push([outcome.achievements.length > 1 ? 'Achievements' : 'Achievement', achievementCoins]);
   void persist();
   void scheduleReminders(save, true);
 
@@ -1071,18 +1075,23 @@ async function winLevel(): Promise<void> {
       : cityDone
       ? `${cityDone.name} complete! New postcard in your Album, and a big city chest.`
       : '';
-  $('#complete-total').style.display = special ? 'none' : '';
-  const totalEl = $('#complete-total span');
-  totalEl.textContent = String(oldTotalStars);
   const starBox = $('#complete-stars');
   starBox.innerHTML = [0, 1, 2].map((i) => `<div class="big-star" data-i="${i}">${ICONS.starEmpty}</div>`).join('');
-  $('#complete-rewards').innerHTML = lines.map(([label, v]) => `<div class="reward-line"><span>${label}</span><b>${v ? `+${fmt(v)}` : ''}</b></div>`).join('');
+  // The big number is what this level earned; the chips say where it came from.
+  completeEarned = lines.reduce((sum, [, v]) => sum + v, 0);
+  $('#complete-earned').style.display = completeEarned > 0 ? '' : 'none';
+  $('#complete-x2').style.display = 'none';
+  $('#complete-rewards').innerHTML = lines.map(([label, v]) => earnChip(label, v)).join('');
   const coinEl = $('#complete-coins');
-  coinEl.textContent = String(oldCoins);
-  const bar = $('#complete-chestbar');
-  bar.style.display = special ? 'none' : '';
+  coinEl.textContent = '0';
+  $('#game-coins span').textContent = fmt(save.coins);
+  // Chest goals: stars towards the next Star chest, levels towards the next Level chest.
+  $('#complete-goals').style.display = special ? 'none' : '';
+  const starBase = Math.floor(oldTotalStars / STARS_PER_STAR_CHEST) * STARS_PER_STAR_CHEST;
+  const starGoal = $('#complete-goal-stars');
+  setGoalChip(starGoal, oldTotalStars - starBase, STARS_PER_STAR_CHEST);
   const earnedLevelChest = outcome.chestsEarned.includes('level');
-  renderChestBar(bar, earnedLevelChest ? LEVELS_PER_LEVEL_CHEST : save.chestBar, earnedLevelChest);
+  setGoalChip($('#complete-goal-chest'), earnedLevelChest ? LEVELS_PER_LEVEL_CHEST : save.chestBar, LEVELS_PER_LEVEL_CHEST);
   const chestBtn = $('#complete-chest');
   chestBtn.style.display = outcome.chestsEarned.length ? '' : 'none';
   chestBtn.querySelector('span')!.textContent = outcome.chestsEarned.length > 1 ? `Open ${outcome.chestsEarned.length} chests` : 'Open chest';
@@ -1114,15 +1123,28 @@ async function winLevel(): Promise<void> {
     slot.classList.add('pop');
     audio.star(i);
     if (i >= oldStars) {
-      void flyIcon(ICONS.star, slot, $('#complete-total')).then(() => {
+      void flyIcon(ICONS.star, slot, starGoal).then(() => {
         total++;
-        totalEl.textContent = String(total);
+        setGoalChip(starGoal, total - starBase, STARS_PER_STAR_CHEST);
       });
     }
   }
   await wait(300);
   if (overlay !== 'complete') return;
-  await countUp(coinEl, oldCoins, save.coins, 700, () => audio.coinTick());
+  if (completeEarned > 0) await countUp(coinEl, 0, completeEarned, 700, () => audio.coinTick());
+}
+
+const CHIP_LABELS: Record<string, string> = { 'Level cleared': 'Level', Combos: 'Combo', 'Daily challenge': 'Daily', 'Festival level': 'Festival' };
+function earnChip(label: string, coins: number): string {
+  return `<span class="earn-chip">${CHIP_LABELS[label] ?? label}${coins ? `<b>+${fmt(coins)}</b>` : ''}</span>`;
+}
+
+/** Fill a chest-goal chip (bar + "26/30"); it turns teal when the chest is earned. */
+function setGoalChip(el: HTMLElement, value: number, goal: number): void {
+  const n = Math.max(0, Math.min(goal, value));
+  el.querySelector<HTMLElement>('.goal-bar i')!.style.width = `${Math.round((n / goal) * 100)}%`;
+  el.querySelector('span')!.textContent = `${n}/${goal}`;
+  el.classList.toggle('full', n >= goal);
 }
 
 async function loseLevel(): Promise<void> {
@@ -1159,13 +1181,20 @@ async function doubleCoins(): Promise<void> {
   if (!(await watchAd())) return;
   doubleAmount = 0;
   watchedRewardedHere = true;
-  const from = save.coins;
   save.coins += amount;
   save.stats.coinsEarned += amount;
   void persist();
   renderAdButtons();
   audio.win();
-  await countUp($('#complete-coins'), from, save.coins, 600, () => audio.coinTick());
+  refreshCoins();
+  $('#game-coins span').textContent = fmt(save.coins);
+  const shown = completeEarned;
+  completeEarned += amount;
+  $('#complete-rewards').insertAdjacentHTML('beforeend', earnChip('Ad bonus', amount));
+  $('#complete-earned').style.display = '';
+  // "×2" only when the big number really doubled (achievement coins are not doubled).
+  $('#complete-x2').style.display = shown === amount ? '' : 'none';
+  await countUp($('#complete-coins'), shown, completeEarned, 600, () => audio.coinTick());
 }
 
 /** Leaving the level-complete screen: the only place an interstitial may appear. */

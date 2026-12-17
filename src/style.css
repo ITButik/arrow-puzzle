@@ -648,10 +648,6 @@ button {
 }
 
 /* Complete card */
-.total-stars {
-  align-self: flex-end;
-  margin: -8px -6px -6px 0;
-}
 .big-stars {
   display: flex;
   gap: 6px;
@@ -682,17 +678,6 @@ button {
   justify-content: space-between;
   font-weight: 700;
   opacity: 0.85;
-}
-.coin-total {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 30px;
-  font-weight: 900;
-}
-.coin-total svg {
-  width: 34px;
-  height: 34px;
 }
 .card p:empty {
   display: none;
