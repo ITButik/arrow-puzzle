@@ -1,4 +1,4 @@
-package com.itbutik.kiterush;
+package com.itbutik.kiteescape;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "com.itbutik.kiterush"
+    namespace = "com.itbutik.kiteescape"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.itbutik.kiterush"
+        applicationId "com.itbutik.kiteescape"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // The cloud build passes its build number so every new APK installs over the old one.

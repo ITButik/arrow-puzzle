@@ -12,6 +12,10 @@ An arrow-escape puzzle game for Android: tap a kite to let it fly away — but o
 3. When the download finishes, tap it and choose **Install** (or **Update**).
 4. Open **Kite Escape** and play.
 
+**Note (build 27 and later):** the app's ID changed to `com.itbutik.kiteescape`, so Android sees it as a new app.
+Uninstall the old "Kite Escape" once, then install this one. Your progress starts fresh (use the developer menu
+to jump to a level or add coins). Later builds install over it as usual.
+
 The build number and date are shown in the bottom-right corner of the map screen and in **Settings**,
 so you can check you have the newest build.
 
