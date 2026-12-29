@@ -115,6 +115,10 @@ unlock levels, add coins, hints, undos and chests, pretend a new day started (to
 streak and the daily challenge), preview a festival, restart festival progress, show the kite tutorials again,
 and reset all progress.
 
+## Making your next app
+The [playbook/](playbook/) folder is a reusable guide for building and launching new apps the same way
+(process, ads, frosted-glass design, Google Play release, lessons learned). Start with [playbook/README.md](playbook/README.md).
+
 ## For developers
 - Stack: TypeScript + Vite + Canvas 2D, packaged with Capacitor for Android.
 - `npm test` checks every handcrafted level is solvable, and generates the first 2,000 levels to check
